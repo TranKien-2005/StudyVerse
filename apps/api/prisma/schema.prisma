@@ -1,0 +1,44 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id          String     @id @default(uuid()) @db.Uuid
+  email       String     @unique @db.VarChar(254)
+  handle      String     @unique @db.VarChar(32)
+  displayName String     @map("display_name") @db.VarChar(100)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  semesters   Semester[]
+
+  @@map("users")
+}
+
+model Semester {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  name      String    @db.VarChar(100)
+  startsOn  DateTime  @map("starts_on") @db.Date
+  endsOn    DateTime  @map("ends_on") @db.Date
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjects  Subject[]
+
+  @@index([userId, startsOn])
+  @@map("semesters")
+}
+
+model Subject {
+  id         String    @id @default(uuid()) @db.Uuid
+  semesterId String    @map("semester_id") @db.Uuid
+  name       String    @db.VarChar(150)
+  semester   Semester  @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+
+  @@index([semesterId])
+  @@map("subjects")
+}
+
