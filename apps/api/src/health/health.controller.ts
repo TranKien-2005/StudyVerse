@@ -18,8 +18,8 @@ export class HealthController {
   @ApiServiceUnavailableResponse({ description: "Không thể truy vấn cơ sở dữ liệu." })
   async ready() {
     try {
-      // Probe the application schema so a fresh, unmigrated database reports unavailable.
-      await this.database.client.user.findFirst({ select: { id: true } });
+      // Require the StudyVerse schema before reporting ready.
+      await this.database.client.studyProfile.findFirst({ select: { id: true } });
     } catch {
       throw new ServiceUnavailableException("Cơ sở dữ liệu chưa sẵn sàng.");
     }

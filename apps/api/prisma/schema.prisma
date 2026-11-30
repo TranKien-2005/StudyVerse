@@ -8,37 +8,291 @@ datasource db {
   provider = "postgresql"
 }
 
+enum Track {
+  PRIMARY
+  MIDDLE
+  HIGH
+  CONTINUING
+  VOCATIONAL
+  UNIVERSITY
+}
+
+enum ItemKind {
+  CLASS
+  TASK
+  EXAM
+  GOAL
+  NOTE
+  LINK
+  GRADE
+  PRACTICE
+  SKILL
+  INTERNSHIP
+  MILESTONE
+}
+
 model User {
-  id          String     @id @default(uuid()) @db.Uuid
-  email       String     @unique @db.VarChar(254)
-  handle      String     @unique @db.VarChar(32)
-  displayName String     @map("display_name") @db.VarChar(100)
-  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  semesters   Semester[]
+  id           String         @id @default(uuid()) @db.Uuid
+  email        String         @unique @db.VarChar(254)
+  handle       String         @unique @db.VarChar(32)
+  displayName  String         @map("display_name") @db.VarChar(100)
+  passwordHash String?        @map("password_hash")
+  adult        Boolean        @default(false)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  semesters    Semester[]
+  profiles     StudyProfile[]
+  sessions     Session[]
 
   @@map("users")
 }
 
+model Session {
+  token     String        @id
+  userId    String        @db.Uuid
+  profileId String?       @db.Uuid
+  expiresAt DateTime
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile   StudyProfile? @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model StudyProfile {
+  id        String      @id @default(uuid()) @db.Uuid
+  userId    String      @db.Uuid
+  name      String
+  track     Track
+  grade     Int?
+  archived  Boolean     @default(false)
+  owner     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  semesters Semester[]
+  items     StudyItem[]
+  sessions  Session[]
+  quizzes   Quiz[]
+  attempts  Attempt[]
+
+  @@index([userId])
+  @@map("study_profiles")
+}
+
 model Semester {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  name      String    @db.VarChar(100)
-  startsOn  DateTime  @map("starts_on") @db.Date
-  endsOn    DateTime  @map("ends_on") @db.Date
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  profileId String       @map("profile_id") @db.Uuid
+  name      String       @db.VarChar(100)
+  startsOn  DateTime     @map("starts_on") @db.Date
+  endsOn    DateTime     @map("ends_on") @db.Date
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile   StudyProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
   subjects  Subject[]
 
   @@index([userId, startsOn])
+  @@index([profileId])
   @@map("semesters")
 }
 
 model Subject {
-  id         String    @id @default(uuid()) @db.Uuid
-  semesterId String    @map("semester_id") @db.Uuid
-  name       String    @db.VarChar(150)
-  semester   Semester  @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  id         String      @id @default(uuid()) @db.Uuid
+  semesterId String      @map("semester_id") @db.Uuid
+  name       String      @db.VarChar(150)
+  credits    Int?
+  completed  Boolean     @default(false)
+  semester   Semester    @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  items      StudyItem[]
 
   @@index([semesterId])
   @@map("subjects")
 }
 
+model StudyItem {
+  id        String               @id @default(uuid()) @db.Uuid
+  profileId String               @db.Uuid
+  subjectId String?              @db.Uuid
+  kind      ItemKind
+  title     String
+  details   String?
+  date      String?
+  start     String?
+  end       String?
+  repeatTo  String?
+  value     Float?
+  done      Boolean              @default(false)
+  profile   StudyProfile         @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  subject   Subject?             @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  overrides OccurrenceOverride[]
+
+  @@index([profileId, date])
+  @@map("study_items")
+}
+
+model OccurrenceOverride {
+  itemId       String    @db.Uuid
+  originalDate String
+  date         String
+  start        String
+  end          String
+  item         StudyItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, originalDate])
+  @@map("occurrence_overrides")
+}
+
+model Friendship {
+  senderId    String  @db.Uuid
+  recipientId String  @db.Uuid
+  pair        String  @id
+  accepted    Boolean @default(false)
+
+  @@index([senderId])
+  @@index([recipientId])
+  @@map("friendships")
+}
+
+model StudyGroup {
+  id          String          @id @default(uuid()) @db.Uuid
+  ownerId     String          @db.Uuid
+  name        String
+  description String
+  inviteCode  String?         @unique @db.VarChar(16)
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  members     GroupMember[]
+  entries     GroupEntry[]
+  documents   DocumentShare[]
+  quizzes     QuizShare[]
+  messages    GroupMessage[]
+
+  @@map("study_groups")
+}
+
+model GroupMember {
+  groupId    String     @db.Uuid
+  userId     String     @db.Uuid
+  accepted   Boolean    @default(false)
+  lastReadAt DateTime?  @db.Timestamptz(3)
+  joinedAt   DateTime   @default(now()) @db.Timestamptz(3)
+  group      StudyGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+  @@index([userId])
+  @@map("group_members")
+}
+
+model GroupEntry {
+  id         String         @id @default(uuid()) @db.Uuid
+  groupId    String         @db.Uuid
+  authorId   String         @db.Uuid
+  assigneeId String?        @db.Uuid
+  kind       String
+  title      String
+  details    String
+  date       String?
+  done       Boolean        @default(false)
+  createdAt  DateTime       @default(now())
+  group      StudyGroup     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  messages   GroupMessage[]
+
+  @@index([groupId, createdAt])
+  @@map("group_entries")
+}
+
+model GroupMessage {
+  id         String         @id @default(uuid()) @db.Uuid
+  groupId    String         @db.Uuid
+  authorId   String         @db.Uuid
+  kind       String
+  body       String         @db.VarChar(4000)
+  documentId String?        @db.Uuid
+  quizId     String?        @db.Uuid
+  entryId    String?        @db.Uuid
+  replyToId  String?        @db.Uuid
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
+  deletedAt  DateTime?      @db.Timestamptz(3)
+  group      StudyGroup     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  document   Document?      @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  quiz       Quiz?          @relation(fields: [quizId], references: [id], onDelete: SetNull)
+  entry      GroupEntry?    @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  replyTo    GroupMessage?  @relation("GroupMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies    GroupMessage[] @relation("GroupMessageReply")
+
+  @@index([groupId, createdAt])
+  @@index([entryId])
+  @@map("group_messages")
+}
+
+model Document {
+  id        String          @id @default(uuid()) @db.Uuid
+  ownerId   String          @db.Uuid
+  name      String
+  mediaType String
+  size      Int
+  bytes     Bytes?
+  createdAt DateTime        @default(now())
+  shares    DocumentShare[]
+  messages  GroupMessage[]
+
+  @@index([ownerId])
+  @@map("documents")
+}
+
+model DocumentShare {
+  documentId String     @db.Uuid
+  groupId    String     @db.Uuid
+  document   Document   @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  group      StudyGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([documentId, groupId])
+  @@map("document_shares")
+}
+
+model Quiz {
+  id        String         @id @default(uuid()) @db.Uuid
+  profileId String         @db.Uuid
+  title     String
+  profile   StudyProfile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  versions  QuizVersion[]
+  shares    QuizShare[]
+  messages  GroupMessage[]
+  createdAt DateTime       @default(now())
+
+  @@index([profileId])
+  @@map("quizzes")
+}
+
+model QuizVersion {
+  id        String    @id @default(uuid()) @db.Uuid
+  quizId    String    @db.Uuid
+  questions Json
+  approved  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  quiz      Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  attempts  Attempt[]
+
+  @@index([quizId, createdAt])
+  @@map("quiz_versions")
+}
+
+model QuizShare {
+  quizId  String     @db.Uuid
+  groupId String     @db.Uuid
+  quiz    Quiz       @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  group   StudyGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([quizId, groupId])
+  @@map("quiz_shares")
+}
+
+model Attempt {
+  id        String       @id @default(uuid()) @db.Uuid
+  versionId String       @db.Uuid
+  profileId String       @db.Uuid
+  answers   Json?
+  score     Int?
+  createdAt DateTime     @default(now())
+  gradedAt  DateTime?
+  version   QuizVersion  @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  profile   StudyProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, createdAt])
+  @@map("attempts")
+}

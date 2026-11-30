@@ -1,11 +1,7 @@
-import { SystemStatus } from "./system-status";
+import { cookies } from "next/headers";
+import { StudyVerse } from "./studyverse/workspace";
 
-export default function Home() {
-  return (
-    <main className="workspace">
-      <h1>Quản Lý Học Tập</h1>
-      <SystemStatus />
-    </main>
-  );
+export default async function Home() {
+  const hasSessionCookie = (await cookies()).has("studyverse");
+  return <StudyVerse hasSessionCookie={hasSessionCookie} />;
 }
-

@@ -1,12 +1,19 @@
+# Phụ thuộc và bản build
 node_modules/
 .next/
 dist/
 coverage/
 *.tsbuildinfo
+apps/web/next-env.d.ts
+apps/api/src/generated/
+
+# Biến môi trường
 .env*
 !.env.example
-apps/api/src/generated/
-sites/quan-ly-hoc-tap/
 
-apps/web/next-env.d.ts
-.qlht-test/
+# Dữ liệu cục bộ (PostgreSQL dev) và file tạm khi kiểm thử
+.data/
+.tmp/
+
+# Dữ liệu trình duyệt do script showcase sinh ra
+apps/api/scripts/showcase-browser-data.js
