@@ -35,8 +35,9 @@ export function PriorityBadge({ value, compact }: { value: Priority; compact?: b
 
 export function PrioritySelect({ item, source, compact }: { item: Item; source: Priorities; compact?: boolean }) {
   const { message } = App.useApp();
-  return <Select<Priority> aria-label={"Ưu tiên của " + item.title} size="small" value={source.get(item.id)} options={priorityOptions}
-    popupMatchSelectWidth={false} labelRender={({ value }) => <PriorityBadge value={value as Priority} compact={compact} />}
+  return <Select<Priority> aria-label={"Ưu tiên của " + item.title} size="small" variant="borderless" className={styles.prioritySelect}
+    value={source.get(item.id)} options={priorityOptions} popupMatchSelectWidth={false}
+    labelRender={({ value }) => <PriorityBadge value={value as Priority} compact={compact} />}
     onChange={(value) => { if (!source.set(item.id, value)) void message.error("Không lưu được mức ưu tiên trên trình duyệt."); }} />;
 }
 

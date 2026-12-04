@@ -12,7 +12,8 @@ import type { Priorities } from "../../components/priorities";
 import { SpaceStage, useSpaceProfile } from "../../space/space-stage";
 import type { CameraAction, CameraCommand } from "../../space/space-stage";
 
-const colors = ["#c6e689", "#f5ad83", "#aebaff", "#83d8c5", "#e9aee2", "#f1d78d"];
+/** Màu hành tinh (Giấy vở): lục mực, đào, trời, hồng đất, cát, lá. Dùng chung cho cảnh 3D. */
+const colors = ["#5fd3ad", "#e0a36b", "#8db8ea", "#d98ca8", "#c9c2a8", "#9fc7a3"];
 const cameraActions = [
   { id: "left", label: "Xoay trái", Icon: RotateCcw },
   { id: "right", label: "Xoay phải", Icon: RotateCw },
@@ -122,7 +123,7 @@ export function StudyGalaxy({ profiles, profile, source, userName, selectProfile
         </header>
         <div className="galaxy-progress">
           <span>Tiến độ môn học</span><strong>{selected.progress === null ? "Chưa có việc" : selected.progress + "%"}</strong>
-          <Progress percent={selected.progress ?? 0} strokeColor="var(--secondary)" showInfo={false} aria-label={"Tiến độ " + selected.name} />
+          <Progress percent={selected.progress ?? 0} strokeColor="var(--primary)" showInfo={false} aria-label={"Tiến độ " + selected.name} />
           <small>{selected.done}/{selected.total} việc đã hoàn thành{selected.completed && " · Đã hoàn thành môn học"}</small>
         </div>
         <h3>Nhiệm vụ và hạn nộp</h3>

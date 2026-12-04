@@ -1,6 +1,7 @@
 "use client";
 
 import { DatePicker, TimePicker } from "antd";
+import type { GetProps } from "antd";
 import dayjs from "dayjs";
 import "dayjs/locale/vi";
 
@@ -12,6 +13,8 @@ const timeFormat = "HH:mm";
 type FieldProps = {
   value?: string | null; onChange?: (value: string | null) => void;
   id?: string; placeholder?: string; allowClear?: boolean; "aria-label"?: string; className?: string;
+  /** Ant Design field style; "borderless" lets a field sit inside a custom control group (Lịch học). */
+  variant?: GetProps<typeof DatePicker>["variant"];
 };
 
 /** Date field that reads and writes ISO dates (YYYY-MM-DD) and shows Vietnamese day/month order. */

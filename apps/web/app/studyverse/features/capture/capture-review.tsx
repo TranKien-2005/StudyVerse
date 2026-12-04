@@ -21,7 +21,8 @@ function ItemRow({ row, update, weekly }: { row: DraftRow; update: (patch: Parti
     <Checkbox className="capture-row__check" checked={row.selected} aria-label={"Chọn " + name}
       onChange={(event) => update({ selected: event.target.checked })} />
     <div className="capture-row__main">
-      <Input value={row.title} maxLength={150} aria-label={"Tiêu đề " + name} aria-invalid={problem ? true : undefined}
+      <Input className="capture-row__title" variant="borderless" value={row.title} maxLength={150} placeholder="Nhập tiêu đề"
+        aria-label={"Tiêu đề " + name} aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? problemId : undefined} onChange={(event) => update({ title: event.target.value })} />
       <p className="capture-row__meta">
         <span className="capture-tag">{kindLabels[row.kind]}</span>

@@ -29,7 +29,7 @@ apps/
 ├── api/                      NestJS + Prisma
 │   ├── prisma/               schema.prisma và migrations
 │   ├── scripts/              demo, showcase, kiểm thử tích hợp (fixtures/ chứa PDF, DOCX mẫu)
-│   └── src/                  database/, health/, study/ (auth, tài liệu, đề, nhóm)
+│   └── src/                  module theo miền: auth, learning, documents, quizzes, community (nhóm + chat), ai, group-access, shared
 └── web/                      Next.js + Ant Design
     ├── public/product/       ảnh sản phẩm cho trang giới thiệu
     └── app/

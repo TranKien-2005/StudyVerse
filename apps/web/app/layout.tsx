@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
-import "@fontsource/be-vietnam-pro/400.css";
-import "@fontsource/be-vietnam-pro/600.css";
-import "@fontsource/be-vietnam-pro/700.css";
-import "@fontsource-variable/manrope";
+import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource-variable/geist-mono";
 import "./globals.css";
 import "./studyverse/styles/experience.css";
-import "./studyverse/features/landing/public-landing.css";
+import "./studyverse/features/landing/vivid-landing.css";
 
 export const metadata: Metadata = {
   title: "StudyVerse — Vũ trụ học tập",

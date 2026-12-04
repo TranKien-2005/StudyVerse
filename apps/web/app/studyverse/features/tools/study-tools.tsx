@@ -2,14 +2,15 @@
 
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Alert, Button, Empty, Form, Input, InputNumber, Modal, Progress, Space } from "antd";
-import { BookOpen, Camera, Check, Clock3, Layers, Plus, Target } from "lucide-react";
+import { Alert, Button, Empty, Form, Input, InputNumber, Modal, Progress } from "antd";
+import { BookOpen, Camera, Check, Clock3, Layers, Plus, Target, Trash2 } from "lucide-react";
 import { useBrowserData } from "../../lib/browser-data";
 import { addDays, calendarDays, label, today } from "../../lib/calendar";
 import { taskLike } from "../../components/priorities";
 import type { Profile } from "../../lib/model";
 import { AmbientSpace } from "../../space/space-stage";
 import styles from "../../styles/workflow.module.css";
+import "./tools.css";
 
 type FocusEntry = { id: string; profileId: string; date: string; minutes: number };
 type Timer = { id: string; mode: "focus" | "break"; minutes: number; remaining: number; ends: number | null };
@@ -17,6 +18,7 @@ export type Flashcard = { id: string; front: string; back: string; due: string; 
 const emptyLog: FocusEntry[] = [];
 const emptyCards: Flashcard[] = [];
 const startTimer: Timer | null = null;
+const endFormat = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" });
 
 export function useFocusHistory(userId: string) {
   return useBrowserData<FocusEntry[]>("focus-history:" + userId, emptyLog);
@@ -97,33 +99,53 @@ export function FocusRoom({ userId, profile }: { userId: string; profile: Profil
     change({ id: crypto.randomUUID(), mode, minutes: duration, remaining: duration * 60, ends: start + duration * 60_000 });
   }
 
+  const total = (timer?.minutes ?? minutes) * 60;
+  const elapsed = timer ? Math.min(100, Math.max(0, 100 - remaining * 100 / total)) : 0;
+  const state = !timer ? "idle" : timer.ends ? "running" : "paused";
+  const status = state === "running" ? "Đang chạy, xong lúc " + endFormat.format(timer!.ends!)
+    : state === "paused" ? "Đã tạm dừng" : "Sẵn sàng cho " + minutes + " phút";
+
   return <>
     <div className={"page-heading " + styles.heading}><div><h1>Tập trung</h1><p>{profile.name}</p></div></div>
     {error && <Alert type="error" title={error} />}
     {finished && <Alert type="success" title={finished} />}
-    <div className="focus-space">
-    <section className={"surface focus-surface " + styles.focusTimer} aria-label="Đồng hồ Pomodoro">
-      <span className={styles.clockIcon}><Clock3 size={20} aria-hidden="true" /></span>
-      <h2>{timer?.mode === "break" ? "Nghỉ ngắn" : "Phiên tập trung"}</h2>
-      <div className="timer-digits" role="timer" aria-label={Math.floor(remaining / 60) + " phút " + remaining % 60 + " giây"}>
-        {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</div>
-      {!timer ? <>
-        <label className="timer-duration">Số phút <InputNumber min={1} max={90} precision={0} value={minutes} onChange={(value) => setMinutes(value ?? 25)} /></label>
-        <Space wrap><Button type="primary" onClick={() => begin("focus")}>Bắt đầu tập trung</Button>
-          <Button onClick={() => begin("break")}>Nghỉ 5 phút</Button></Space>
-      </> : <Space wrap>
-        {timer.ends ? <Button type="primary" onClick={() => change({ ...timer, remaining: Math.max(0, Math.ceil((timer.ends! - Date.now()) / 1000)), ends: null })}>Tạm dừng</Button>
-          : <Button type="primary" onClick={() => { const start = Date.now(); setNow(start); change({ ...timer, ends: start + timer.remaining * 1000 }); }}>Tiếp tục</Button>}
-        <Button onClick={() => { setFinished(""); change(null); }}>Đặt lại</Button>
-      </Space>}
-    </section>
-    <div className="focus-space-art">
-      <AmbientSpace progress={timer ? Math.max(0, 100 - Math.round(remaining * 100 / (timer.minutes * 60))) : 0} />
-    </div>
+    <div className="focus-room" data-state={state}>
+      <section className="focus-room__timer" aria-label="Đồng hồ Pomodoro">
+        <h2 className="focus-room__mode"><i aria-hidden="true" />{timer?.mode === "break" ? "Nghỉ ngắn" : "Phiên tập trung"}</h2>
+        <div className="focus-room__dial">
+          <svg className="focus-room__ring" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="focus-ring-gradient" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" className="focus-room__stop-a" />
+                <stop offset="1" className="focus-room__stop-b" />
+              </linearGradient>
+            </defs>
+            <circle className="focus-room__track" cx="60" cy="60" r="54" />
+            <circle className="focus-room__ticks" cx="60" cy="60" r="46" pathLength={60} />
+            {elapsed > 0 && <circle className="focus-room__progress" cx="60" cy="60" r="54" pathLength={100}
+              stroke="url(#focus-ring-gradient)" strokeDasharray={elapsed.toFixed(2) + " 100"} transform="rotate(-90 60 60)" />}
+          </svg>
+          <div className="timer-digits focus-room__digits" role="timer" aria-label={Math.floor(remaining / 60) + " phút " + remaining % 60 + " giây"}>
+            {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</div>
+        </div>
+        <p className="focus-room__status" aria-live="polite">{status}</p>
+        {!timer ? <>
+          <label className="focus-room__duration">Số phút <InputNumber min={1} max={90} precision={0} value={minutes} onChange={(value) => setMinutes(value ?? 25)} /></label>
+          <div className="focus-room__actions"><Button type="primary" size="large" onClick={() => begin("focus")}>Bắt đầu tập trung</Button>
+            <Button size="large" onClick={() => begin("break")}>Nghỉ 5 phút</Button></div>
+        </> : <div className="focus-room__actions">
+          {timer.ends ? <Button type="primary" size="large" onClick={() => change({ ...timer, remaining: Math.max(0, Math.ceil((timer.ends! - Date.now()) / 1000)), ends: null })}>Tạm dừng</Button>
+            : <Button type="primary" size="large" onClick={() => { const start = Date.now(); setNow(start); change({ ...timer, ends: start + timer.remaining * 1000 }); }}>Tiếp tục</Button>}
+          <Button size="large" onClick={() => { setFinished(""); change(null); }}>Đặt lại</Button>
+        </div>}
+      </section>
+      <div className="focus-room__art">
+        <AmbientSpace progress={timer ? Math.max(0, 100 - Math.round(remaining * 100 / (timer.minutes * 60))) : 0} />
+      </div>
     </div>
     <section className="surface" aria-labelledby="focus-history-title">
       <div className="surface-header"><h2 id="focus-history-title">Phiên gần đây</h2>
-        <span className={styles.sectionBadge}>{minutesThisWeek(history, profile.id)} phút tuần này</span></div>
+        <span className="tool-badge">{minutesThisWeek(history, profile.id)} phút tuần này</span></div>
       {recent.length ? <ul className="resource-list">{recent.map((entry) =>
         <li key={entry.id} className={"resource-row " + styles.resourceRow}>
           <span className={styles.resourceIcon}><Clock3 size={17} aria-hidden="true" /></span>
@@ -165,24 +187,25 @@ export function Flashcards({ userId, profile, capture }: { userId: string; profi
     {error && <Alert type="error" title={error} />}
     <section className="surface" aria-labelledby="review-title">
       <div className="surface-header"><h2 id="review-title">Ôn tập hôm nay</h2>
-        <span className={styles.sectionBadge} role="status">{due.length} thẻ đến hạn ôn</span></div>
-      {next ? <div className={"flash-preview " + styles.flashCard}>
-        <small><BookOpen size={16} aria-hidden="true" /> Câu hỏi</small>
-        <p>{next.front}</p>
+        <span className="tool-badge" role="status">{due.length} thẻ đến hạn ôn</span></div>
+      {next ? <div className="flash-deck" data-stack={due.length > 1 ? Math.min(3, due.length) : undefined}>
+        <span className="flash-deck__label"><BookOpen size={16} aria-hidden="true" />Câu hỏi</span>
+        <p className="flash-deck__front">{next.front}</p>
         {revealed === next.id ? <>
           <div className="flash-answer" aria-live="polite">{next.back}</div>
-          <Space wrap><Button onClick={() => review(next, false)}>Ôn lại ngày mai</Button>
-            <Button type="primary" onClick={() => review(next, true)}>Đã nhớ</Button></Space>
-        </> : <Button onClick={() => setRevealed(next.id)}>Hiện đáp án</Button>}
+          <div className="flash-deck__actions"><Button size="large" onClick={() => review(next, false)}>Ôn lại ngày mai</Button>
+            <Button type="primary" size="large" onClick={() => review(next, true)}>Đã nhớ</Button></div>
+        </> : <div className="flash-deck__actions"><Button type="primary" size="large" onClick={() => setRevealed(next.id)}>Hiện đáp án</Button></div>}
       </div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={cards.length ? "Bạn đã ôn xong các thẻ đến hạn"
         : capture ? "Thả một tài liệu hoặc ảnh chụp bài học để AI tạo bộ thẻ đầu tiên" : "Tạo thẻ đầu tiên để bắt đầu ôn tập"} />}
     </section>
-    {!!cards.length && <section className="surface" aria-label="Bộ thẻ">
-      <div className="surface-header"><h2>Bộ thẻ</h2><span className={styles.sectionBadge}>{cards.length} thẻ</span></div>
+    {!!cards.length && <section className="surface" aria-labelledby="deck-title">
+      <div className="surface-header"><h2 id="deck-title">Bộ thẻ</h2><span className="tool-badge">{cards.length} thẻ</span></div>
       <ul className="resource-list">{cards.map((card) => <li className={"resource-row " + styles.resourceRow} key={card.id}>
         <span className={styles.resourceIcon}><Layers size={17} aria-hidden="true" /></span><div className="resource-main">
         <strong>{card.front}</strong><span>Ôn lại {label(card.due)}</span></div>
-        <Button size="small" danger aria-label={"Xóa thẻ " + card.front} onClick={() => setRemoving(card)}>Xóa</Button></li>)}</ul>
+        <div className={styles.rowActions}><Button type="text" size="small" danger icon={<Trash2 size={16} aria-hidden="true" />}
+          aria-label={"Xóa thẻ " + card.front} title="Xóa" onClick={() => setRemoving(card)} /></div></li>)}</ul>
     </section>}
     <p className="device-note">Thẻ và lịch ôn được lưu trên trình duyệt này.</p>
     <Modal title="Thêm thẻ ôn tập" open={adding} onCancel={() => setAdding(false)} footer={null} destroyOnHidden>
@@ -214,22 +237,27 @@ export function Analytics({ userId, profile, tabs }: { userId: string; profile: 
   const goals = profile.items.filter((item) => item.kind === "GOAL");
   const achieved = goals.filter((goal) => goal.done).length;
   const totalMinutes = minutes.reduce((total, entry) => total + entry, 0);
+  const date = today();
   return <>
     <div className={"page-heading " + styles.heading}><div><h1>Tiến độ</h1><p>{profile.name}</p></div></div>
     {tabs}
-    <div className={styles.analyticsStats}>
-      <section className="surface"><span className={styles.statIcon}><Check size={19} aria-hidden="true" /></span>
-        <h2>Nhiệm vụ hoàn thành</h2><strong>{done}/{tasks.length}</strong>
-        {tasks.length > 0 && <Progress percent={Math.round(100 * done / tasks.length)} />}</section>
-      <section className="surface"><span className={styles.statIcon}><Target size={19} aria-hidden="true" /></span>
-        <h2>Mục tiêu đã đạt</h2><strong>{achieved}/{goals.length}</strong>
-        {goals.length > 0 && <Progress percent={Math.round(100 * achieved / goals.length)} />}</section>
+    <div className="progress-board">
+      <section className="surface" aria-labelledby="tasks-done-title"><span className={styles.statIcon + " tone-mint"}><Check size={19} aria-hidden="true" /></span>
+        <h2 id="tasks-done-title">Nhiệm vụ hoàn thành</h2>
+        <strong className="progress-board__value">{done}<small>/{tasks.length}</small></strong>
+        {tasks.length > 0 && <Progress className="progress-board__bar" percent={Math.round(100 * done / tasks.length)} strokeColor="var(--brand-gradient)"
+          railColor="var(--surface-sunken)" aria-label="Tỉ lệ nhiệm vụ hoàn thành" />}</section>
+      <section className="surface" aria-labelledby="goals-done-title"><span className={styles.statIcon + " tone-violet"}><Target size={19} aria-hidden="true" /></span>
+        <h2 id="goals-done-title">Mục tiêu đã đạt</h2>
+        <strong className="progress-board__value">{achieved}<small>/{goals.length}</small></strong>
+        {goals.length > 0 && <Progress className="progress-board__bar" percent={Math.round(100 * achieved / goals.length)} strokeColor="var(--brand-gradient)"
+          railColor="var(--surface-sunken)" aria-label="Tỉ lệ mục tiêu đã đạt" />}</section>
     </div>
-    <section className="surface"><div className="surface-header"><div><h2>Thời gian tập trung tuần này</h2>
+    <section className="surface" aria-labelledby="focus-week-title"><div className="surface-header"><div><h2 id="focus-week-title">Thời gian tập trung tuần này</h2>
       <p>{totalMinutes ? "Các phiên Tập trung đã hoàn thành trên trình duyệt này." : "Hoàn thành một phiên ở trang Tập trung để bắt đầu ghi nhận."}</p></div>
-      <strong className={styles.sectionBadge}>{totalMinutes} phút</strong></div>
-      <ul className={"resource-list analytics-list " + styles.analyticsBars}>{days.map((date, index) =>
-        <li key={date}><span>{label(date)}</span><span className="bar" aria-hidden="true"><i style={{ width: (minutes[index] * 100 / max) + "%" }} /></span>
+      <strong className="tool-badge">{totalMinutes} phút</strong></div>
+      <ul className="resource-list analytics-list progress-week">{days.map((day, index) =>
+        <li key={day} data-today={day === date}><span>{label(day)}</span><span className="bar" aria-hidden="true"><i style={{ width: (minutes[index] * 100 / max) + "%" }} /></span>
           <strong>{minutes[index]} phút</strong></li>)}</ul>
     </section>
   </>;

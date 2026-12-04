@@ -1,24 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { App, Button, Drawer, Form, Input, Modal, Select, Spin } from "antd";
 import { api, messageOf } from "../../lib/api";
 import type { Run } from "../../lib/api";
 import type { DocumentSummary, Friend, Group, GroupSummary, JoinPreview, Quiz, Session } from "../../lib/model";
+import { Icon } from "../../components/study-icon";
 import { ChatIcon } from "./chat-icons";
 import { ChatInfo } from "./chat-info";
-import { Avatar, ChatList } from "./chat-list";
+import { Avatar, ChatList, OrbitArt } from "./chat-list";
 import { ChatThread } from "./chat-thread";
 import "./community.css";
 
 const groupsPollMs = 15000;
-const phoneQuery = "(max-width: 768px)";
-const subscribePhone = (change: () => void) => {
-  const query = window.matchMedia(phoneQuery);
-  query.addEventListener("change", change);
-  return () => query.removeEventListener("change", change);
-};
-const usePhone = () => useSyncExternalStore(subscribePhone, () => window.matchMedia(phoneQuery).matches, () => false);
+
+function useMediaMatch(query: string) {
+  const subscribe = useCallback((change: () => void) => {
+    const media = window.matchMedia(query);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, [query]);
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
+}
 
 export type CommunityProps = {
   session: Session; friends: Friend[]; groups: GroupSummary[]; run: Run; play: (quizId: string) => void;
@@ -38,7 +41,12 @@ export function Community({ session, friends, groups, run, play, quizzes, docume
   refreshGroups, refresh, joinCode, clearJoin }: CommunityProps) {
   const { message } = App.useApp();
   const userId = session.user.id;
-  const phone = usePhone();
+  const phone = useMediaMatch("(max-width: 768px)");
+  const inlineInfo = useMediaMatch("(min-width: 1280px)");
+  const listHeading = useRef<HTMLHeadingElement>(null);
+  const drawerHeading = useRef<HTMLSpanElement>(null);
+  const roomTrigger = useRef<HTMLButtonElement>(null);
+  const hadSelection = useRef(false);
   const [groupId, setGroupId] = useState<string>();
   const [detail, setDetail] = useState<Group>();
   const [detailTick, setDetailTick] = useState(0);
@@ -50,6 +58,14 @@ export function Community({ session, friends, groups, run, play, quizzes, docume
   const current = accessible.find((group) => group.id === groupId);
   const selected = current?.id;
   const currentDetail = detail?.id === selected ? detail : undefined;
+
+  useEffect(() => {
+    if (phone && !selected && hadSelection.current) {
+      const trigger = roomTrigger.current;
+      (trigger?.isConnected ? trigger : listHeading.current)?.focus();
+    }
+    hadSelection.current = Boolean(selected);
+  }, [phone, selected]);
 
   const pollGroups = useEffectEvent(() => {
     if (document.visibilityState === "visible") void refreshGroups().catch(() => undefined);
@@ -68,47 +84,69 @@ export function Community({ session, friends, groups, run, play, quizzes, docume
   }, [selected, detailTick, message]);
 
   const reloadDetail = useCallback(() => setDetailTick((tick) => tick + 1), []);
-  const select = (id: string) => {
+  const select = (id: string, trigger?: HTMLButtonElement) => {
+    roomTrigger.current = trigger ?? null;
     setGroupId(id);
     setInfoDrawer(false);
     if (id !== justCreated) setJustCreated(undefined);
   };
-  const toggleInfo = () => phone ? setInfoDrawer((open) => !open) : setInfoOpen((open) => !open);
+  const back = () => { setGroupId(undefined); setInfoDrawer(false); };
+  const toggleInfo = () => inlineInfo ? setInfoOpen((open) => !open) : setInfoDrawer((open) => !open);
   const info = current && <ChatInfo key={current.id} group={current} detail={currentDetail} userId={userId} friends={friends} run={run}
     play={play} reload={reloadDetail} highlightInvite={justCreated === current.id}
     setInviteCode={(code) => setDetail((value) => value && value.id === current.id ? { ...value, inviteCode: code } : value)}
-    left={() => { setGroupId(undefined); setInfoDrawer(false); }} />;
+    left={back} />;
 
-  return <div className="chat-shell" data-open={selected ? "true" : undefined} data-info={infoOpen && !phone ? "true" : undefined}>
-    <ChatList userId={userId} userName={session.user.name} groups={groups} friends={friends} selected={selected}
+  return <div className="chat-shell" data-open={selected ? "true" : undefined} data-info={current && infoOpen && inlineInfo ? "true" : undefined}>
+    <ChatList userId={userId} groups={groups} friends={friends} selected={selected} headingRef={listHeading}
       select={select} create={() => setCreating(true)} run={run} />
     {current ? <ChatThread key={current.id} group={current} detail={currentDetail} userId={userId} profileId={profileId}
-      quizzes={quizzes} documents={documents} mobile={phone} infoOpen={phone ? infoDrawer : infoOpen}
-      back={() => setGroupId(undefined)} toggleInfo={toggleInfo} play={play} refresh={refresh}
+      quizzes={quizzes} documents={documents} mobile={phone} infoOpen={inlineInfo ? infoOpen : infoDrawer}
+      back={back} toggleInfo={toggleInfo} play={play} refresh={refresh}
       changed={reloadDetail} read={() => void refreshGroups().catch(() => undefined)} />
-      : <section className="chat-thread chat-welcome" aria-label="Chưa chọn nhóm">
-        <div className="chat-welcome-art" aria-hidden="true"><ChatIcon name="chat" size={36} /></div>
-        <h2>Chọn một nhóm để trò chuyện</h2>
-        <p>Nhắn tin, gửi tài liệu, giao việc và cùng làm đề trong một chỗ.</p>
-        <Button type="primary" onClick={() => setCreating(true)}>Tạo nhóm mới</Button>
-      </section>}
-    {current && !phone && infoOpen && <aside className="chat-info-pane" aria-label="Thông tin nhóm">{info}</aside>}
-    <Drawer title="Thông tin nhóm" placement="right" size={340} open={phone && infoDrawer && Boolean(current)}
-      onClose={() => setInfoDrawer(false)} destroyOnHidden>{phone && info}</Drawer>
+      : <Welcome first={!accessible.length} create={() => setCreating(true)} />}
+    {inlineInfo && infoOpen && current && <aside className="chat-info-pane" aria-label="Thông tin nhóm">{info}</aside>}
+    <Drawer title={<span ref={drawerHeading} tabIndex={-1}>Thông tin nhóm</span>}
+      placement="right" size="min(340px, 100vw)" open={!inlineInfo && infoDrawer && Boolean(current)}
+      styles={{ body: { padding: 0, overscrollBehavior: "contain" } }} onClose={() => setInfoDrawer(false)}
+      afterOpenChange={(open) => {
+        const heading = drawerHeading.current;
+        if (open && heading && !heading.closest('[role="dialog"]')?.contains(document.activeElement)) {
+          heading.focus({ preventScroll: true });
+        }
+      }}
+      destroyOnHidden>{!inlineInfo && info}</Drawer>
 
     <CreateGroup open={creating} friends={friends} close={() => setCreating(false)} created={async (id) => {
       setCreating(false);
       await refreshGroups().catch(() => undefined);
-      setGroupId(id);
+      select(id);
       setJustCreated(id);
-      if (phone) setInfoDrawer(true); else setInfoOpen(true);
+      if (inlineInfo) setInfoOpen(true); else setInfoDrawer(true);
     }} />
     {joinCode && <JoinGroup code={joinCode} close={clearJoin} joined={async (id) => {
       clearJoin();
       await refreshGroups().catch(() => undefined);
-      setGroupId(id);
+      select(id);
     }} />}
   </div>;
+}
+
+/** Thread column when no group is open: orbit art, one line of value and the create action. */
+function Welcome({ first, create }: { first: boolean; create: () => void }) {
+  return <section className="chat-thread chat-welcome" aria-labelledby="chat-welcome-title">
+    <OrbitArt />
+    <h2 id="chat-welcome-title">{first ? "Học cùng nhau, gọn trong một nhóm" : "Chọn một nhóm để trò chuyện"}</h2>
+    <p>{first ? "Tạo nhóm cho lớp hoặc nhóm ôn thi, rồi gửi link mời. Tin nhắn, tài liệu, việc được giao và lịch ôn nằm chung một chỗ."
+      : "Nhắn tin, gửi tài liệu, giao việc và cùng làm đề với bạn bè."}</p>
+    {first && <ul className="chat-welcome-points">
+      <li><Icon name="spark" />Tạo đề từ tài liệu bằng AI</li>
+      <li><ChatIcon name="task" size={16} />Giao việc có hạn</li>
+      <li><ChatIcon name="event" size={16} />Hẹn lịch ôn nhóm</li>
+    </ul>}
+    <Button type="primary" icon={<Icon name="plus" />} onClick={create}>{first ? "Tạo nhóm đầu tiên" : "Tạo nhóm mới"}</Button>
+    {first && <p className="chat-welcome-note">Có link mời? Mở link đó là vào nhóm ngay.</p>}
+  </section>;
 }
 
 function CreateGroup({ open, friends, close, created }: {

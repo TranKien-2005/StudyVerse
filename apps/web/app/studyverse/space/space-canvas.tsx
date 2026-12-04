@@ -75,7 +75,7 @@ const Stars = memo(function Stars({ compact }: { compact: boolean }) {
   }, [compact]);
   return <points>
     <bufferGeometry><bufferAttribute attach="attributes-position" args={[points, 3]} /></bufferGeometry>
-    <pointsMaterial size={compact ? 1.1 : 1.45} sizeAttenuation={false} color="#c0bad8" transparent opacity={0.61} depthWrite={false} />
+    <pointsMaterial size={compact ? 1.1 : 1.45} sizeAttenuation={false} color="#dfe7e3" transparent opacity={0.66} depthWrite={false} />
   </points>;
 });
 
@@ -123,9 +123,9 @@ function GalaxyScene({ planets, selected, select, compact, command, visible }: {
   return <>
     <OrbitCamera extent={3.15 + Math.max(0, orbitCount - 1) * 1.55} command={command} visible={visible} />
     <group>
-      <Planet color="#d5ff9f" size={0.65} compact={compact} grain={0.72} />
-      <Ring radius={0.93} color="#d5ff9f" opacity={0.52} />
-      {Array.from({ length: orbitCount }, (_, index) => <Ring key={index} radius={2.3 + index * 1.55} color="#8186aa" opacity={0.37} />)}
+      <Planet color="#5fd3ad" size={0.65} compact={compact} grain={0.72} />
+      <Ring radius={0.93} color="#e0a36b" opacity={0.5} />
+      {Array.from({ length: orbitCount }, (_, index) => <Ring key={index} radius={2.3 + index * 1.55} color="#7f8c87" opacity={0.36} />)}
       {planets.map((planet, index) => {
         const orbit = Math.floor(index / 6);
         const count = Math.min(6, planets.length - orbit * 6);
@@ -136,7 +136,7 @@ function GalaxyScene({ planets, selected, select, compact, command, visible }: {
           onClick={(event) => { event.stopPropagation(); if (event.delta < 5) select?.(planet.id); }}>
           <mesh visible={false}><sphereGeometry args={[0.57, 12, 8]} /><meshBasicMaterial /></mesh>
           <Planet color={planet.color} size={active ? 0.42 : 0.34} compact={compact} />
-          <Ring radius={0.56} width={0.035} color={active ? "#f5ffe7" : planet.color} opacity={active ? 0.62 : 0.32} />
+          <Ring radius={0.56} width={0.035} color={active ? "#ffffff" : planet.color} opacity={active ? 0.62 : 0.32} />
           {!!planet.progress && <Ring radius={0.61} width={0.052} color={planet.color} opacity={1} fraction={planet.progress / 100} />}
         </group>;
       })}
@@ -146,11 +146,11 @@ function GalaxyScene({ planets, selected, select, compact, command, visible }: {
 
 function FocusScene({ compact, progress }: { compact: boolean; progress?: number }) {
   return <group rotation={[0.24, -0.22, 0.22]}>
-    <Planet color="#b4edc4" size={1.25} compact={compact} />
-    <Ring radius={1.63} width={0.027} color="#a6e4c8" opacity={0.55} />
-    <Ring radius={1.82} width={0.014} color="#aeb1ce" opacity={0.52} />
-    <Ring radius={2.01} width={0.008} color="#aeb1ce" opacity={0.25} />
-    {!!progress && <Ring radius={1.68} width={0.052} color="#d5ff9f" opacity={1} fraction={progress / 100} />}
+    <Planet color="#5fd3ad" size={1.25} compact={compact} />
+    <Ring radius={1.63} width={0.027} color="#e0a36b" opacity={0.45} />
+    <Ring radius={1.82} width={0.014} color="#9aa5a0" opacity={0.5} />
+    <Ring radius={2.01} width={0.008} color="#b3abd2" opacity={0.25} />
+    {!!progress && <Ring radius={1.68} width={0.052} color="#6ff0c8" opacity={1} fraction={progress / 100} />}
   </group>;
 }
 

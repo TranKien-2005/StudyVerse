@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { Ref } from "react";
 import { Button, Dropdown, Form, Input, Modal, Select } from "antd";
-import type { MenuProps } from "antd";
+import type { GetRef, MenuProps } from "antd";
 import { Icon } from "../../components/study-icon";
 import type { DocumentSummary, Person, Quiz } from "../../lib/model";
 import { ChatIcon } from "./chat-icons";
@@ -11,10 +12,10 @@ import { fileSize } from "./chat-utils";
 export type EntryInput = { kind: "TASK" | "EVENT"; title: string; details?: string; date?: string; assigneeId?: string };
 export type ReplyDraft = { id: string; body: string; authorName: string };
 
-export function Composer({ groupName, owner, people, quizzes, documents, reply, clearReply, sendText, sendFiles,
+export function Composer({ groupName, owner, people, quizzes, documents, inputRef, reply, clearReply, sendText, sendFiles,
   shareDocument, shareQuiz, createEntry }: {
   groupName: string; owner: boolean; people: Person[]; quizzes: Quiz[]; documents: DocumentSummary[];
-  reply: ReplyDraft | null; clearReply: () => void;
+  inputRef: Ref<GetRef<typeof Input.TextArea>>; reply: ReplyDraft | null; clearReply: () => void;
   sendText: (body: string) => void; sendFiles: (files: File[]) => void;
   shareDocument: (document: DocumentSummary) => void; shareQuiz: (quiz: Pick<Quiz, "id" | "title">) => void;
   createEntry: (entry: EntryInput) => Promise<boolean>;
@@ -64,8 +65,8 @@ export function Composer({ groupName, owner, people, quizzes, documents, reply, 
           event.target.value = "";
           if (files.length) sendFiles(files);
         }} />
-      <Input.TextArea className="chat-input" value={text} onChange={(event) => setText(event.target.value)}
-        autoSize={{ minRows: 1, maxRows: 6 }} maxLength={4000} aria-label={"Nhắn tin tới " + groupName}
+      <Input.TextArea ref={inputRef} className="chat-input" value={text} onChange={(event) => setText(event.target.value)}
+        name="message" autoComplete="off" autoSize={{ minRows: 1, maxRows: 6 }} maxLength={4000} aria-label={"Nhắn tin tới " + groupName}
         placeholder="Nhắn tin cho nhóm…" onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();

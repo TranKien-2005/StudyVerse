@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, App, Button, ConfigProvider, Drawer, Form, Input, Modal, Select, Skeleton, Space, Spin, Switch } from "antd";
+import type { MouseEvent } from "react";
+import { Alert, App, Button, ConfigProvider, Drawer, Form, Input, Modal, Select, Skeleton, Space, Spin } from "antd";
 import dynamic from "next/dynamic";
 import viVN from "antd/locale/vi_VN";
 import { ApiError, api, messageOf } from "./lib/api";
@@ -19,6 +20,8 @@ import { Analytics, Flashcards, FocusCapture, FocusRoom, minutesThisWeek, useFoc
 import { LevelPicker, Mark, Welcome } from "./features/landing/onboarding";
 import { Icon } from "./components/study-icon";
 import type { IconName } from "./components/study-icon";
+import { CommandPalette, useShortcutLabel } from "./components/command-palette";
+import type { Command } from "./components/command-palette";
 import type { ProfileChoice } from "./features/landing/onboarding";
 import type { History } from "./features/quiz/quiz";
 import type { DocumentSummary, Friend, GroupSummary, Kind, Profile, Quiz, Session } from "./lib/model";
@@ -60,11 +63,13 @@ const pages = new Map<Page, Entry>([
   ...families.flatMap((family) => family.tabs.filter((tab) => tab.key !== family.parent)
     .map((tab) => [tab.key, { ...entryFor(family.parent), key: tab.key, title: tab.title }] as const)),
 ]);
+const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map((word) => word[0] ?? "").join("").toUpperCase() || "S";
 function entryFor(key: Page) {
   return navigation.flatMap((group) => group.entries).find((entry) => entry.key === key)!;
 }
 type WorkspaceLocation = { page: Page; taskScope: TaskScope };
 const home: WorkspaceLocation = { page: "today", taskScope: "all" };
+const pageHref = (page: Page) => page === "today" ? "/" : "/?view=" + page;
 
 function readLocation(): WorkspaceLocation {
   const params = new URLSearchParams(window.location.search);
@@ -121,7 +126,10 @@ function Workspace({ mode, chooseMode, hasSessionCookie }: {
   const [unlock, setUnlock] = useState(false);
   const [archive, setArchive] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const shortcut = useShortcutLabel();
   const content = useRef<HTMLElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement | HTMLAnchorElement>(null);
   const focusAfterMenu = useRef(false);
   const [targetQuiz, setTargetQuiz] = useState<string | null>(null);
   const [joinCode, setJoinCode] = useState<string>();
@@ -199,6 +207,20 @@ function Workspace({ mode, chooseMode, hasSessionCookie }: {
     url.searchParams.delete("join");
     window.history.replaceState(null, "", url);
   }, []);
+
+  // Ctrl/⌘ + K opens quick search anywhere in the workspace.
+  useEffect(() => {
+    if (!session) return;
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setMenu(false);
+        setPalette(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [session]);
 
   useEffect(() => {
     if (!hasSessionCookie) return;
@@ -342,21 +364,32 @@ function Workspace({ mode, chooseMode, hasSessionCookie }: {
   };
   const galaxy = () => <StudyGalaxy profiles={profiles} profile={selected} source={source} userName={session.user.name}
     selectProfile={selectProfile} open={openProfile} add={() => setCreate(true)} child={child} />;
-  const navButton = (item: Entry) => <button type="button" key={item.key}
-    aria-current={navKey === item.key ? "page" : undefined} onClick={() => navigate(item.key)}>
+  const followPage = (event: MouseEvent<HTMLAnchorElement>, next: Page) => {
+    if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    navigate(next);
+  };
+  const navLink = (item: Entry) => <a href={pageHref(item.key)} key={item.key}
+    aria-current={navKey === item.key ? "page" : undefined} onClick={(event) => followPage(event, item.key)}>
     <Icon name={item.icon} /><span>{item.title}</span>
-  </button>;
+  </a>;
   const navLinks = <>
     {navigation.map((group) => {
       const entries = group.entries.filter((entry) => !child || entry.child);
       return entries.length > 0 && <div className="nav-group" key={group.title}>
         <p className="nav-label">{group.title}</p>
-        {entries.map(navButton)}
+        {entries.map(navLink)}
       </div>;
     })}
     <div className="nav-group nav-footer">
-      {navButton(settingsEntry)}
-      <p className="nav-user" title={session.user.name}>{session.user.name}</p>
+      {navLink(settingsEntry)}
+      <div className="nav-account">
+        <span className="nav-avatar" aria-hidden="true">{initials(session.user.name)}</span>
+        <div>
+          <p className="nav-user" title={session.user.name}>{session.user.name}</p>
+          <span className="nav-handle">@{session.user.handle}</span>
+        </div>
+      </div>
     </div>
   </>;
   const captureOn = !child && Boolean(selected);
@@ -373,11 +406,41 @@ function Workspace({ mode, chooseMode, hasSessionCookie }: {
     else if (intent === "material") navigate("quizzes");
     else openProfile(selected.id);
   };
-  const captureButton = (className: string) => <button type="button" className={className} onClick={() => openCapture()}
-    onPointerEnter={preloadCapture} onFocus={preloadCapture}><Icon name="camera" /><span>Chụp & tạo</span></button>;
+  const sidebarTools = <div className="sidebar-tools">
+    {captureOn && <button type="button" className="sidebar-capture" onClick={() => openCapture()}
+      onPointerEnter={preloadCapture} onFocus={preloadCapture}><Icon name="camera" /><span>Chụp & tạo</span></button>}
+    <button type="button" className="command-trigger" aria-keyshortcuts="Control+K Meta+K" onClick={() => { setMenu(false); setPalette(true); }}>
+      <Icon name="search" /><span>Tìm nhanh</span><kbd aria-hidden="true">{shortcut}</kbd>
+    </button>
+  </div>;
+  const toggleMode = () => {
+    if (!chooseMode(mode === "dark" ? "light" : "dark")) void message.error("Không lưu được tùy chọn giao diện.");
+  };
+  const commands: Command[] = [
+    ...navigation.flatMap((group) => group.entries.filter((entry) => !child || entry.child).flatMap((entry) => {
+      const family = families.find((item) => item.parent === entry.key);
+      return (family && !child ? family.tabs : [entry]).map((tab) => ({
+        id: "go-" + tab.key, group: "Đi tới", icon: entry.icon, run: () => navigate(tab.key),
+        title: family && !child ? entry.title + (tab.key === entry.key ? "" : " · " + tab.title) : entry.title,
+        keywords: group.title + (family ? " " + tab.title : ""), hint: navKey === entry.key && activePage === tab.key ? "Đang mở" : undefined,
+      }));
+    })),
+    { id: "go-settings", group: "Đi tới", icon: "settings", title: "Cài đặt", keywords: "tai khoan giao dien", run: () => navigate("settings") },
+    ...(captureOn ? [{ id: "capture", group: "Thao tác", icon: "camera" as const, title: "Chụp & tạo bằng AI",
+      keywords: "anh tai len thoi khoa bieu bang diem tai lieu", run: () => openCapture() }] : []),
+    { id: "theme", group: "Thao tác", icon: mode === "dark" ? "sun" : "moon", keywords: "che do toi sang dark light giao dien",
+      title: mode === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối", run: toggleMode },
+    ...(child ? [{ id: "parent", group: "Thao tác", icon: "settings" as const, title: "Mở chế độ phụ huynh", run: () => setUnlock(true) }]
+      : [{ id: "add-profile", group: "Thao tác", icon: "plus" as const, title: "Thêm hồ sơ học tập", run: () => setCreate(true) }]),
+    ...(!child ? active.filter((profile) => profile.id !== selected?.id).map((profile) => ({
+      id: "profile-" + profile.id, group: "Hồ sơ", icon: "book" as const, title: "Chuyển sang " + profile.name,
+      keywords: "doi ho so", run: () => selectProfile(profile.id),
+    })) : []),
+    { id: "logout", group: "Tài khoản", icon: "logout", title: "Đăng xuất", run: () => void changeSession("logout") },
+  ];
   const tabs = activeFamily && <nav className="page-tabs" aria-label={activeFamily.title}>
-    {activeFamily.tabs.map((tab) => <button type="button" key={tab.key} aria-current={activePage === tab.key ? "page" : undefined}
-      onClick={() => navigate(tab.key)}>{tab.title}</button>)}
+    {activeFamily.tabs.map((tab) => <a href={pageHref(tab.key)} key={tab.key} aria-current={activePage === tab.key ? "page" : undefined}
+      onClick={(event) => followPage(event, tab.key)}>{tab.title}</a>)}
   </nav>;
 
   return <div className={"workspace-shell" + (child ? " child-mode" : "")} data-capture={captureOn || undefined}>
@@ -386,23 +449,33 @@ function Workspace({ mode, chooseMode, hasSessionCookie }: {
     <a className="skip-link" href="#study-content">Đến nội dung chính</a>
     <aside className="sidebar">
       <Mark />
-      {captureOn && captureButton("capture-nav")}
+      {sidebarTools}
       <nav className="workspace-nav" aria-label="Điều hướng chính">{navLinks}</nav>
     </aside>
-    <Drawer title="Điều hướng StudyVerse" open={menu} onClose={() => setMenu(false)} placement="left" size={300} destroyOnHidden
+    <Drawer title="Điều hướng" open={menu} onClose={() => setMenu(false)} placement="left" size={300} destroyOnHidden
+      styles={{
+        wrapper: { padding: "var(--shell-gap)", background: "transparent", boxShadow: "none" },
+        section: {
+          borderRadius: "var(--radius-xl)", background: "var(--surface-glass)", border: "1px solid var(--border)",
+          boxShadow: "var(--glass-edge), var(--shadow-lg)", backdropFilter: "var(--glass-blur)", WebkitBackdropFilter: "var(--glass-blur)",
+        },
+        header: { borderBottom: "1px solid var(--hairline)" },
+        mask: { background: "rgb(5 3 18 / .45)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)" },
+      }}
       afterOpenChange={(open) => {
         if (!open && focusAfterMenu.current) {
           focusAfterMenu.current = false;
           requestAnimationFrame(focusContent);
         }
       }}>
-      {captureOn && captureButton("drawer-capture")}
+      {sidebarTools}
       <nav className="workspace-nav drawer-links" aria-label="Điều hướng di động">{navLinks}</nav>
     </Drawer>
     <div className="main-pane">
       <header className="topbar">
         <div className="topbar-context">
-          <Button size="large" className="menu-trigger" aria-label="Menu" aria-expanded={menu} icon={<Icon name="menu" />} onClick={() => setMenu(true)} />
+          <Button ref={menuTrigger} type="text" className="icon-button menu-trigger" aria-label="Mở menu điều hướng" aria-expanded={menu}
+            icon={<Icon name="menu" />} onClick={() => setMenu(true)} />
           <span className="topbar-title">
             {activeGroup && <span className="topbar-section">{activeGroup.title}</span>}
             <span className="topbar-page">{activeEntry?.title}</span>
@@ -410,6 +483,8 @@ function Workspace({ mode, chooseMode, hasSessionCookie }: {
         </div>
         <div className="topbar-actions">
           {busy && <Spin size="small" aria-label="Đang xử lý" />}
+          <Button type="text" className="icon-button command-icon" aria-label="Tìm nhanh" icon={<Icon name="search" />}
+            onClick={() => setPalette(true)} />
           {captureOn && <Button type="primary" className="capture-trigger" icon={<Icon name="camera" />} onClick={() => openCapture()}
             onPointerEnter={preloadCapture} onFocus={preloadCapture}>Chụp & tạo</Button>}
           {!child && !!active.length && <div className="topbar-profile">
@@ -419,13 +494,18 @@ function Workspace({ mode, chooseMode, hasSessionCookie }: {
           </div>}
           {child && <strong>{selected?.name}</strong>}
           {child && <Button onClick={() => setUnlock(true)}>Chế độ phụ huynh</Button>}
-          <Button type="text" className="logout-button" aria-label="Đăng xuất" title="Đăng xuất"
-            icon={<Icon name="logout" />} onClick={() => void changeSession("logout")}><span className="logout-label">Đăng xuất</span></Button>
+          <span className="topbar-divider" aria-hidden="true" />
+          <Button type="text" className="icon-button theme-toggle" icon={<Icon name={mode === "dark" ? "sun" : "moon"} />}
+            aria-label={mode === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+            title={mode === "dark" ? "Giao diện sáng" : "Giao diện tối"} onClick={toggleMode} />
+          <Button type="text" className="icon-button logout-button" aria-label="Đăng xuất" title="Đăng xuất"
+            icon={<Icon name="logout" />} onClick={() => void changeSession("logout")} />
         </div>
       </header>
       <main className={"content" + (!child && currentPage === "groups" ? " content-chat" : "")} id="study-content" ref={content} tabIndex={-1} aria-busy={busy}>
         {error && <Alert type="error" title={error} action={<Button onClick={() => void run(() => Promise.resolve())}>Tải lại</Button>} />}
-        {currentPage === "today" && (selected ? <Overview key={selected.id} profile={selected} open={openProfile} source={source} busy={busy}
+        {currentPage === "today" && (selected ? <Overview key={selected.id} profile={selected} userName={child ? selected.name : session.user.name}
+          open={openProfile} source={source} busy={busy}
           minutes={minutesThisWeek(focusHistory, selected.id)} showTasks={(scope) => navigate("tasks", scope)} showCalendar={() => navigate("calendar")}
           showGalaxy={() => navigate("universe")} showFocus={() => navigate("focus")} run={run} capture={startCapture} />
           : galaxy())}
@@ -464,11 +544,11 @@ function Workspace({ mode, chooseMode, hasSessionCookie }: {
                 <span className="settings-icon"><Icon name="settings" /></span>
                 <div><h2>Giao diện</h2><p>Chủ đề được ghi nhớ trên trình duyệt này.</p></div>
               </div>
-              <div className="settings-toggle">
-                <span aria-hidden="true">Chế độ tối</span>
-                <Switch aria-label="Chế độ tối" checked={mode === "dark"} onChange={(checked) => {
-                  if (!chooseMode(checked ? "dark" : "light")) void message.error("Không lưu được tùy chọn giao diện.");
-                }} />
+              <div className="theme-choice" role="group" aria-label="Chủ đề giao diện">
+                {([["light", "sun", "Sáng"], ["dark", "moon", "Tối"]] as const).map(([value, icon, title]) =>
+                  <button type="button" key={value} aria-pressed={mode === value} onClick={() => {
+                    if (mode !== value && !chooseMode(value)) void message.error("Không lưu được tùy chọn giao diện.");
+                  }}><Icon name={icon} />{title}</button>)}
               </div>
             </div>
           </section>
@@ -496,7 +576,7 @@ function Workspace({ mode, chooseMode, hasSessionCookie }: {
         </>}
       </main>
     </div>
-    {captureOn && currentPage !== "groups" && !capture && <button type="button" className="capture-fab" onClick={() => openCapture()}
+    {captureOn && currentPage !== "groups" && <button type="button" className="capture-fab" hidden={!!capture} onClick={() => openCapture()}
       onPointerEnter={preloadCapture}><Icon name="camera" /><span>Chụp & tạo</span></button>}
     {dragging && captureOn && !capture && <DropOverlay profileName={selected?.name} />}
     {capture && selected && !child && <CaptureDialog key={capture.key} request={capture} profile={selected} userId={session.user.id} run={run}
@@ -504,11 +584,12 @@ function Workspace({ mode, chooseMode, hasSessionCookie }: {
         setCapture(null);
         requestAnimationFrame(() => {
           const back = captureReturn.current;
-          if (back?.isConnected) back.focus();
+          if (back?.isConnected && back.getClientRects().length) back.focus();
           else focusContent();
         });
       }} manual={manualEntry} go={(destination) => { setAddKind(undefined); setPage(captureTarget[destination]); }}
       play={(id) => { setTargetQuiz(id); setPage("quizzes"); }} />}
+    <CommandPalette open={palette} close={() => setPalette(false)} focusFallback={() => menuTrigger.current?.focus()} commands={commands} />
     <Modal title="Thêm hồ sơ học tập" width={680} open={create && !child} onCancel={() => setCreate(false)} footer={null} destroyOnHidden>
       <LevelPicker allowPrimary={session.user.adult} showName working={busy} onFinish={(choice) => void addProfile(choice)} />
     </Modal>
@@ -527,8 +608,9 @@ function Workspace({ mode, chooseMode, hasSessionCookie }: {
 }
 
 export function StudyVerse({ hasSessionCookie }: { hasSessionCookie: boolean }) {
+  // Night ("dark") is StudyVerse's default look; Dawn ("light") is opt-in from Cài đặt or the topbar.
   const [stored, save] = useBrowserData<Appearance>("appearance", "light");
-  const mode = stored === "dark" ? "dark" : "light";
+  const mode = stored === "light" ? "light" : "dark";
   const theme = useMemo(() => themeFor(mode), [mode]);
   useEffect(() => { document.documentElement.dataset.theme = mode; }, [mode]);
   return <ConfigProvider locale={viVN} theme={theme}><App><Workspace mode={mode} chooseMode={save} hasSessionCookie={hasSessionCookie} /></App></ConfigProvider>;

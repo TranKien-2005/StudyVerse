@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Button, Card, Checkbox, Empty, Form, Input, InputNumber, Modal, Radio, Select, Space, Tag, Upload } from "antd";
+import { Alert, Button, Card, Checkbox, Empty, Form, Input, InputNumber, Modal, Radio, Select, Space, Upload } from "antd";
 import { Camera, ClipboardCheck, FileText, ListChecks, PenLine, Upload as UploadIcon } from "lucide-react";
 import { api } from "../../lib/api";
 import type { Run } from "../../lib/api";
-import { statusTagStyles } from "../../lib/design";
 import type { Attempt, DocumentSummary, GroupSummary, Profile, Question, Quiz, Result } from "../../lib/model";
 import styles from "../../styles/workflow.module.css";
 
@@ -63,6 +62,7 @@ export function QuizRoom({ profiles, quizzes, history, documents, groups, child,
   const [share, setShare] = useState<{ path: string; title: string } | null>(null);
   const activeProfile = profiles[0];
   const playing = starting ?? targetQuiz;
+  const answered = Object.keys(answers).length;
   const closeStart = () => { setStarting(null); consumeTarget(); };
 
   async function upload(file: File) {
@@ -81,28 +81,33 @@ export function QuizRoom({ profiles, quizzes, history, documents, groups, child,
       <p>{child ? "Mở đề đã được phụ huynh duyệt." : "Tạo đề từ tài liệu, duyệt câu hỏi rồi làm bài."}</p></div>
       {!child && capture && <Button type="primary" size="large" icon={<Camera size={17} aria-hidden="true" />} onClick={capture}>Tạo đề từ tệp</Button>}</div>
     {!child && <div className={"dashboard-grid two " + styles.quizWorkspace}>
-      <Card title={<h2 className={styles.iconTitle}><FileText size={18} aria-hidden="true" />Tài liệu của bạn</h2>}>
+      <section className={"surface " + styles.quizPanel} aria-labelledby="quiz-documents">
+        <h2 id="quiz-documents" className={styles.iconTitle}><FileText size={18} aria-hidden="true" />Tài liệu của bạn</h2>
         <div className="upload-row">
           <Upload accept=".pdf,.docx,.txt" showUploadList={false} beforeUpload={(file) => { void upload(file); return false; }}>
             <Button icon={<UploadIcon size={17} aria-hidden="true" />}>Tải tệp lên</Button>
           </Upload>
-          <small>PDF có lớp chữ, DOCX hoặc TXT, tối đa 10 MB. Nội dung tệp sẽ được đưa vào ô bên cạnh.</small>
+          <small>PDF có lớp chữ, DOCX hoặc TXT, tối đa 10 MB. Nội dung tệp sẽ xuất hiện trong phần tạo đề.</small>
         </div>
         {documents.map((document) => <div className="item-row" key={document.id}>
           <a href={"/api/documents/" + document.id} className="item-content">{document.name}</a>
           {!!groups.length && <Button size="small" onClick={() => setShare({ path: "documents/" + document.id + "/share", title: document.name })}>Chia sẻ tệp</Button>}
         </div>)}
-      </Card>
-      <Card title={<h2 className={styles.iconTitle}><PenLine size={18} aria-hidden="true" />{capture ? "Tạo đề thủ công" : "Tạo đề nháp"}</h2>}>
+      </section>
+      <section className={"surface " + styles.quizPanel} aria-labelledby="quiz-draft">
+        <h2 id="quiz-draft" className={styles.iconTitle}><PenLine size={18} aria-hidden="true" />{capture ? "Tạo đề thủ công" : "Tạo đề nháp"}</h2>
         <div className="question-fields">
           <label className={styles.fieldLabel} htmlFor="quiz-draft-title">Tên đề</label>
-          <Input id="quiz-draft-title" value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} />
+          <Input id="quiz-draft-title" name="quizTitle" autoComplete="off" value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} />
           <label className={styles.fieldLabel} htmlFor="quiz-source">Văn bản sẽ gửi cho AI</label>
-          <Input.TextArea id="quiz-source" placeholder="Văn bản trích xuất hoặc văn bản bạn dán vào đây"
-            rows={6} showCount maxLength={28000} value={source} onChange={(event) => setSource(event.target.value)} />
-          <span className="muted">Hãy kiểm tra văn bản và xóa thông tin cá nhân trước khi gửi cho AI.</span>
+          <Input.TextArea id="quiz-source" name="quizSource" aria-describedby="quiz-source-hint"
+            placeholder="Dán văn bản nguồn…" rows={6} showCount maxLength={28000} value={source} onChange={(event) => setSource(event.target.value)} />
+          <span id="quiz-source-hint" className={styles.fieldHint}>Hãy kiểm tra văn bản và xóa thông tin cá nhân trước khi gửi cho AI.</span>
           {incomplete && <Alert type="warning" title="Hãy kiểm tra lại văn bản. Tệp có thể quá dài, quá ít chữ hoặc là bản scan." />}
-          <label>Số câu <InputNumber min={1} max={15} value={count} onChange={(value) => setCount(value ?? 10)} /></label>
+          <div className={styles.countField}>
+            <label htmlFor="quiz-count">Số câu</label>
+            <InputNumber id="quiz-count" name="questionCount" min={1} max={15} value={count} onChange={(value) => setCount(value ?? 10)} />
+          </div>
           <Space wrap>
             <Button type="primary" disabled={!activeProfile || !title.trim() || source.trim().length < 120} onClick={() => void run(async () => {
               const quiz = await api<{ id: string; title: string; versions: { questions: Question[] }[] }>("quizzes", "POST",
@@ -112,13 +117,16 @@ export function QuizRoom({ profiles, quizzes, history, documents, groups, child,
             <Button disabled={!activeProfile || !title.trim()} onClick={() => setEditing({ title, questions: [blank()] })}>Tự soạn đề</Button>
           </Space>
         </div>
-      </Card>
+      </section>
     </div>}
-    <Card title={<h2 className={styles.iconTitle}><ListChecks size={18} aria-hidden="true" />Đề luyện tập</h2>}>
+    <section className={"surface " + styles.quizPanel} aria-labelledby="quiz-list">
+      <h2 id="quiz-list" className={styles.iconTitle}><ListChecks size={18} aria-hidden="true" />Đề luyện tập</h2>
       {!quizzes.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có đề luyện tập" />}
       {quizzes.map((quiz) => <div className="item-row" key={quiz.id}>
-        <div className="item-content"><strong>{quiz.title}</strong> <Tag color={quiz.approved ? "success" : "default"}
-          styles={quiz.approved ? statusTagStyles.success : undefined}>{quiz.approved ? "Đã duyệt" : "Bản nháp"}</Tag></div>
+        <div className={"item-content " + styles.quizSummary}>
+          <strong>{quiz.title}</strong>
+          <span className={styles.statusPill} data-approved={quiz.approved}>{quiz.approved ? "Đã duyệt" : "Bản nháp"}</span>
+        </div>
         <Space wrap>
           {quiz.editable && <Button size="small" onClick={() => void run(async () => {
             const editor = await api<{ id: string; title: string; version: { questions: Question[] } }>("quizzes/" + quiz.id + "/editor");
@@ -129,14 +137,15 @@ export function QuizRoom({ profiles, quizzes, history, documents, groups, child,
             <Button size="small" onClick={() => setShare({ path: "quizzes/" + quiz.id + "/share", title: quiz.title })}>Chia sẻ đề</Button>}
         </Space>
       </div>)}
-    </Card>
-    <Card title={<h2 className={styles.iconTitle}><ClipboardCheck size={18} aria-hidden="true" />Kết quả của tôi</h2>}>
+    </section>
+    <section className={"surface " + styles.quizPanel} aria-labelledby="quiz-history">
+      <h2 id="quiz-history" className={styles.iconTitle}><ClipboardCheck size={18} aria-hidden="true" />Kết quả của tôi</h2>
       {!history.length && <p className="muted">Kết quả xuất hiện khi bạn nộp bài.</p>}
       {history.map((row) => <div className="item-row" key={row.id}><div className="item-content"><strong>{row.quiz.title}</strong>
-        <small>{row.score} câu đúng · {new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(row.gradedAt))}</small></div>
+        <small><strong className={styles.scoreBadge}>{row.score}</strong> câu đúng · {new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(row.gradedAt))}</small></div>
         <Button size="small" onClick={() => void run(async () => setResult(await api<Result>("quizzes/attempts/" + row.id)))}>Xem lại</Button></div>)}
-    </Card>
-    <Modal title={editing?.title} open={!!editing} onCancel={() => setEditing(null)} footer={null} destroyOnHidden width={700}>
+    </section>
+    <Modal className={styles.quizDialog} title={editing?.title} open={!!editing} onCancel={() => setEditing(null)} footer={null} destroyOnHidden width={700}>
       {editing && <div className="question-fields"><QuestionsEditor initial={editing.questions} release={!!editing.id}
         submit={(questions, approved) => void run(async () => {
           if (editing.id) {
@@ -161,30 +170,48 @@ export function QuizRoom({ profiles, quizzes, history, documents, groups, child,
         <Button type="primary" htmlType="submit" disabled={!profiles.length}>Bắt đầu</Button>
       </Form>}
     </Modal>
-    <Modal title={attempt?.title} open={!!attempt} onCancel={() => setAttempt(null)} footer={null} destroyOnHidden width={700}>
+    <Modal className={styles.quizDialog} title={attempt?.title} open={!!attempt} onCancel={() => setAttempt(null)} footer={null} destroyOnHidden width={700}>
       {attempt && <div className="question-fields">
-        {attempt.questions.map((question, index) => <fieldset key={index}><legend>{index + 1}. {question.prompt}</legend>
-          <Radio.Group value={answers[index]} onChange={(event) => setAnswers({ ...answers, [index]: event.target.value })}
-            options={question.options.map((option, value) => ({ value, label: option }))} className="answer-choices" /></fieldset>)}
-        <Button type="primary" disabled={Object.keys(answers).length < attempt.questions.length} onClick={() => void run(async () => {
+        <div className={styles.attemptProgress}>
+          <span>Đã trả lời {answered}/{attempt.questions.length} câu</span>
+          <div className={styles.attemptBar} role="progressbar" aria-label="Số câu đã trả lời"
+            aria-valuenow={answered} aria-valuemax={attempt.questions.length}>
+            <i style={{ transform: `scaleX(${answered / attempt.questions.length})` }} />
+          </div>
+        </div>
+        {attempt.questions.map((question, index) => <fieldset className={styles.question} key={index}>
+          <legend><span>Câu {index + 1}.</span> {question.prompt}</legend>
+          <Radio.Group value={answers[index]} onChange={(event) => setAnswers((current) => ({ ...current, [index]: event.target.value }))}
+            options={question.options.map((option, value) => ({ value, label: option, className: styles.choice }))} className={styles.choices} /></fieldset>)}
+        <Button type="primary" disabled={answered < attempt.questions.length} onClick={() => void run(async () => {
           setResult(await api<Result>("quizzes/attempts/" + attempt.id, "PATCH",
             { answers: attempt.questions.map((_question, index) => answers[index]) }));
           setAttempt(null);
         })}>Nộp bài</Button>
       </div>}
     </Modal>
-    <Modal title="Kết quả bài luyện" open={!!result} onCancel={() => { setResult(null); setWrongOnly(false); }} footer={null} destroyOnHidden width={700}>
-      {result && <div className="question-fields"><Alert type="success" title={result.score + "/" + result.total + " câu đúng"} />
+    <Modal className={styles.quizDialog} title="Kết quả bài luyện" open={!!result} onCancel={() => { setResult(null); setWrongOnly(false); }} footer={null} destroyOnHidden width={700}>
+      {result && <div className="question-fields">
+        <div className={styles.result}>
+          <strong>{result.score}<small>/{result.total}</small></strong>
+          <span>Câu trả lời đúng</span>
+          <div className={styles.resultBar} aria-hidden="true"><i style={{ width: (result.score * 100 / result.total) + "%" }} /></div>
+        </div>
         <Checkbox checked={wrongOnly} onChange={(event) => setWrongOnly(event.target.checked)}>Chỉ xem câu sai</Checkbox>
-        {result.questions.map((question, index) => (!wrongOnly || question.answer !== result.answers[index]) && <Card key={index} size="small" title={question.prompt}
-          extra={<Tag color={question.answer === result.answers[index] ? "success" : "error"}
-            styles={question.answer === result.answers[index] ? statusTagStyles.success : statusTagStyles.error}>
-            {question.answer === result.answers[index] ? "Đúng" : "Sai"}</Tag>}>
-          <p>Bạn chọn: {question.options[result.answers[index]]}</p><p>Đáp án: {question.options[question.answer]}</p>
-          <p>{question.explanation}</p><blockquote>{question.excerpt}</blockquote>
-        </Card>)}</div>}
+        {wrongOnly && result.score === result.total && <p className="muted">Bạn đã trả lời đúng tất cả các câu.</p>}
+        {result.questions.map((question, index) => {
+          const correct = question.answer === result.answers[index];
+          if (wrongOnly && correct) return null;
+          return <article className={styles.review} key={index}>
+            <header><h3>Câu {index + 1}. {question.prompt}</h3><span className={styles.verdict} data-correct={correct}>{correct ? "Đúng" : "Sai"}</span></header>
+            <p><strong>Bạn chọn:</strong> {question.options[result.answers[index]]}</p>
+            <p><strong>Đáp án:</strong> {question.options[question.answer]}</p>
+            <p>{question.explanation}</p><blockquote>{question.excerpt}</blockquote>
+          </article>;
+        })}
+      </div>}
     </Modal>
-    <Modal title={share ? "Chia sẻ " + share.title : "Chia sẻ"} open={!!share} onCancel={() => setShare(null)} footer={null} destroyOnHidden>
+    <Modal className={styles.quizDialog} title={share ? "Chia sẻ " + share.title : "Chia sẻ"} open={!!share} onCancel={() => setShare(null)} footer={null} destroyOnHidden>
       {share && <Form layout="vertical" onFinish={async (values) => {
         if (await run(() => api(share.path, "POST", values), "Đã chia sẻ với nhóm.")) setShare(null);
       }}>

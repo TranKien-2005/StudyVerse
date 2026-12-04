@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Alert, Button, Checkbox, Empty, Input, Modal, Segmented, Select, Upload } from "antd";
-import { Camera, CalendarClock, CircleCheck, ClipboardList, FileText, GraduationCap, Link2, NotebookPen, Plus, Search, SlidersHorizontal, Target, Upload as UploadIcon } from "lucide-react";
+import { Camera, CalendarClock, CircleCheck, ClipboardList, FileText, GraduationCap, Link2, NotebookPen, Pencil, Plus, Search, SlidersHorizontal, Target, Trash2, Upload as UploadIcon } from "lucide-react";
 import { api } from "../../lib/api";
 import type { Run } from "../../lib/api";
 import { addDays, label, today } from "../../lib/calendar";
@@ -119,14 +119,16 @@ export function StudyItems({ collection, profile, source, documents, run, busy, 
           {item.date && <time dateTime={item.date} data-late={hasStatus && !item.done && item.date < date}>{label(item.date)}</time>}
         </div>
         {collection === "documents" && item.details && <a href={item.details} target="_blank" rel="noreferrer">Mở tài liệu</a>}
-        {collection === "grades" && item.value !== null && <span>{item.value}/10</span>}
+        {collection === "grades" && item.value !== null && <span className={styles.gradeValue}>{item.value}/10</span>}
         {collection === "notes" && item.details && <Button size="small" type="link" onClick={() => setReading(item)}>Đọc ghi chú</Button>}
       </div>
       <div className="resource-actions">
         {taskLike(item) && <PrioritySelect item={item} source={source} />}
-        <div className="resource-edit-actions">
-          <Button size="small" aria-label={"Sửa " + item.title} onClick={() => setEditing(item)}>Sửa</Button>
-          <Button size="small" danger aria-label={"Xóa " + item.title} onClick={() => setDeleting(item)}>Xóa</Button>
+        <div className={"resource-edit-actions " + styles.rowActions}>
+          <Button type="text" size="small" icon={<Pencil size={16} aria-hidden="true" />} aria-label={"Sửa " + item.title} title="Sửa"
+            onClick={() => setEditing(item)} />
+          <Button type="text" size="small" danger icon={<Trash2 size={16} aria-hidden="true" />} aria-label={"Xóa " + item.title} title="Xóa"
+            onClick={() => setDeleting(item)} />
         </div>
       </div>
     </li>;
@@ -242,8 +244,10 @@ function GradeSummary({ items, profile }: { items: Item[]; profile: Profile }) {
     return score === null ? result : { value: result.value + score * subject.credits, credits: result.credits + subject.credits };
   }, { value: 0, credits: 0 });
   const mean = totals.credits ? totals.value / totals.credits : average(scores);
-  return <Alert type="info" showIcon title={mean === null ? "Chưa có điểm để tính trung bình" : "Điểm trung bình tham khảo " +
-      new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(mean) + "/10"}
-    description={totals.credits ? "Tính theo tín chỉ của các môn đã nhập điểm. Kết quả có thể khác cách tính chính thức của trường."
-      : "Tính trung bình các điểm đã nhập. Trọng số theo tín chỉ được áp dụng khi môn học có tín chỉ và điểm."} />;
+  return <section className={"surface " + styles.gradeSummary} aria-labelledby="grade-summary-title">
+    {mean !== null && <strong>{new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(mean)}<small>/10</small></strong>}
+    <h2 id="grade-summary-title">{mean === null ? "Chưa có điểm để tính trung bình" : "Điểm trung bình tham khảo"}</h2>
+    <p>{totals.credits ? "Tính theo tín chỉ của các môn đã nhập điểm. Kết quả có thể khác cách tính chính thức của trường."
+      : "Tính trung bình các điểm đã nhập. Trọng số theo tín chỉ được áp dụng khi môn học có tín chỉ và điểm."}</p>
+  </section>;
 }

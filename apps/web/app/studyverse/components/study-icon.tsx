@@ -1,7 +1,7 @@
 import {
-  ArrowRight, BookOpen, CalendarDays, Camera, ChartNoAxesColumn, Check, CircleAlert, ClipboardPenLine, FileUp, Files,
-  FolderClosed, GraduationCap, House, Layers, ListTodo, LogOut, Menu, Orbit, Plus,
-  Settings2, Sparkles, Target, Timer, UsersRound,
+  ArrowRight, ArrowUpDown, BookOpen, CalendarDays, Camera, ChartNoAxesColumn, Check, CircleAlert, ClipboardPenLine, CornerDownLeft,
+  FileUp, Files, FolderClosed, GraduationCap, House, Layers, ListTodo, LogOut, Menu, Moon, Orbit, Plus, Search,
+  Settings2, Sparkles, Sun, Target, Timer, UsersRound, X,
 } from "lucide-react";
 
 const icons = {
@@ -11,6 +11,7 @@ const icons = {
   orbit: Orbit, people: UsersRound, settings: Settings2, menu: Menu, logout: LogOut,
   arrow: ArrowRight, plus: Plus, check: Check, spark: Sparkles,
   camera: Camera, upload: FileUp, alert: CircleAlert,
+  search: Search, sun: Sun, moon: Moon, enter: CornerDownLeft, updown: ArrowUpDown, close: X,
 } as const;
 
 export type IconName = keyof typeof icons;

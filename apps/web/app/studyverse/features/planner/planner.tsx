@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Button, Card, Checkbox, Empty, Form, Input, InputNumber, Modal, Select, Space, Tag } from "antd";
-import { BookOpen, CalendarDays, Camera, ChevronLeft, ChevronRight, CircleAlert, ClipboardList, Clock3, Flag, Plus, Wrench } from "lucide-react";
+import { Button, Checkbox, Empty, Form, Input, InputNumber, Modal, Select, Space } from "antd";
+import { BookOpen, CalendarDays, Camera, ChevronLeft, ChevronRight, CircleAlert, ClipboardList, Clock3, Flag, Pencil, Plus, Trash2, Wrench } from "lucide-react";
 import { api } from "../../lib/api";
 import type { Run } from "../../lib/api";
 import { addDays, calendarDays, conflicts, difference, label, schedule, today } from "../../lib/calendar";
@@ -32,8 +32,8 @@ function titleFor(profile: Profile) {
   return tracks[profile.track].label + (profile.grade ? " · Lớp " + profile.grade : "");
 }
 
-function CalendarSlot({ slot, overlap, child, source, compact, onMove }: {
-  slot: Slot; overlap: boolean; child: boolean; source: Priorities; compact: boolean; onMove: (slot: Slot) => void;
+function CalendarSlot({ slot, overlap, child, source, compact, showProfile, onMove }: {
+  slot: Slot; overlap: boolean; child: boolean; source: Priorities; compact: boolean; showProfile: boolean; onMove: (slot: Slot) => void;
 }) {
   const { item } = slot;
   const Icon = slotIcons[item.kind] ?? CalendarDays;
@@ -42,7 +42,8 @@ function CalendarSlot({ slot, overlap, child, source, compact, onMove }: {
       <Icon aria-hidden="true" size={14} /><span>{slot.start ? slot.start + "–" + slot.end : "Cả ngày"}</span>
     </div>
     <strong className="study-calendar__slot-title">{item.title}</strong>
-    <small className="study-calendar__slot-meta">{slot.profile.name}<span> · {kindLabels[item.kind]}</span></small>
+    {compact ? showProfile && <small className="study-calendar__slot-meta">{slot.profile.name}</small>
+      : <small className="study-calendar__slot-meta">{showProfile ? slot.profile.name + ", " : ""}{kindLabels[item.kind]}</small>}
     {taskLike(item) && <div className="study-calendar__priority">
       {child ? <PriorityBadge value={source.get(item.id)} compact={compact} /> : <PrioritySelect item={item} source={source} compact={compact} />}
     </div>}
@@ -93,7 +94,7 @@ export function Calendar({ profiles, run, child, source, capture }: {
 
   function renderSlots(items: Slot[], compact = false) {
     return items.map((slot) => <CalendarSlot key={slot.item.id + slot.original} slot={slot} overlap={overlaps.has(slot)}
-      child={child} source={source} compact={compact} onMove={setMove} />);
+      child={child} source={source} compact={compact} showProfile={profiles.length > 1} onMove={setMove} />);
   }
 
   return <>
@@ -101,7 +102,7 @@ export function Calendar({ profiles, run, child, source, capture }: {
       <header className="study-calendar__heading" data-study-enter>
         <div><h1>Lịch học</h1><p>{profiles.length > 1 ? "Gộp lịch của " + profiles.length + " hồ sơ đang hoạt động" : "Buổi học, hạn nộp và lịch thi của bạn"}</p></div>
         <div className="heading-actions">
-          {capture && <Button type="primary" size="large" icon={<Camera size={17} aria-hidden="true" />} onClick={capture}>Chụp thời khóa biểu</Button>}
+          {capture && <Button type="primary" icon={<Camera size={17} aria-hidden="true" />} onClick={capture}>Chụp thời khóa biểu</Button>}
           <div className="study-calendar__views" role="group" aria-label="Khoảng thời gian hiển thị">
             {viewOptions.map(({ value, label: viewLabel }) => <button type="button" key={value}
               aria-pressed={view === value} onClick={() => setView(value)}>{viewLabel}</button>)}
@@ -117,7 +118,7 @@ export function Calendar({ profiles, run, child, source, capture }: {
             <button type="button" className="study-calendar__today" onClick={() => setAnchor(currentDate)}>Hôm nay</button>
             <div className="study-calendar__nav" role="group" aria-label="Chuyển ngày">
               <button type="button" aria-label="Trước" onClick={() => step(-1)}><ChevronLeft size={17} aria-hidden="true" /></button>
-              <DateInput value={anchor} allowClear={false} aria-label="Chọn ngày" onChange={(value) => value && setAnchor(value)} />
+              <DateInput value={anchor} allowClear={false} variant="borderless" aria-label="Chọn ngày" onChange={(value) => value && setAnchor(value)} />
               <button type="button" aria-label="Sau" onClick={() => step(1)}><ChevronRight size={17} aria-hidden="true" /></button>
             </div>
           </div>
@@ -146,7 +147,7 @@ export function Calendar({ profiles, run, child, source, capture }: {
                 {view === "week" && <span className="study-calendar__weekday">{weekdays[(new Date(date).getUTCDay() + 6) % 7]}</span>}
                 <time dateTime={date}>{Number(date.slice(-2))}</time>
                 <span className="study-calendar__sr-only">{` ${dayMonthLabel.format(new Date(date))}, `}</span>
-                <span className="study-calendar__day-count" data-conflict={hasConflict}>
+                <span className="study-calendar__day-count" data-conflict={hasConflict} data-empty={!items.length}>
                   {items.length || <span className="study-calendar__sr-only">0</span>}
                   <span className="study-calendar__sr-only">{` mục${hasConflict ? ", có trùng giờ" : ""}`}</span>
                 </span>
@@ -271,51 +272,74 @@ export function ProfileView({ profile, run, child, busy, enterChild, initialSubj
       {profile.track === "MIDDLE" && profile.grade === 9 && <div><strong>{tasks.filter((item) => item.kind === "MILESTONE" && item.done).length}</strong>
         <span>Cột mốc hướng học tiếp đã hoàn thành</span></div>}
     </div>
-    {child && <Card title="Lịch hôm nay">
-      {childSchedule.map((slot) => <p key={slot.item.id + slot.original}><strong>{slot.start ? slot.start + " · " : ""}{slot.item.title}</strong></p>)}
-      {!childSchedule.length &&
-        <p className="muted">Hôm nay em chưa có buổi học hoặc kiểm tra trong lịch.</p>}
-    </Card>}
-    {!child && <Card title={profile.track === "VOCATIONAL" ? "Học kỳ và mô-đun" : "Học kỳ và môn học"}
-      extra={<Button onClick={() => setTerm(true)}>Thêm học kỳ</Button>}>
+    {child && <section className="surface" aria-labelledby="child-today-title">
+      <div className="surface-header"><h2 id="child-today-title">Lịch hôm nay</h2></div>
+      {childSchedule.length ? <ul className="resource-list">{childSchedule.map((slot) =>
+        <li key={slot.item.id + slot.original} className={"item-row resource-row " + styles.resourceRow}>
+          <strong className="item-content">{slot.start ? slot.start + ", " : ""}{slot.item.title}</strong></li>)}</ul>
+        : <p className="muted">Hôm nay em chưa có buổi học hoặc kiểm tra trong lịch.</p>}
+    </section>}
+    {!child && <section className="surface" aria-labelledby="terms-title">
+      <div className="surface-header">
+        <h2 id="terms-title">{profile.track === "VOCATIONAL" ? "Học kỳ và mô-đun" : "Học kỳ và môn học"}</h2>
+        <Button icon={<Plus size={17} aria-hidden="true" />} onClick={() => setTerm(true)}>Thêm học kỳ</Button>
+      </div>
       {!profile.semesters.length && <div className="empty-action">
         <p>Môn học được xếp theo học kỳ. Tạo học kỳ đầu tiên, rồi thêm các môn bạn đang học.</p>
         <Button type="primary" icon={<Plus size={17} aria-hidden="true" />} onClick={() => setTerm(true)}>Tạo học kỳ</Button>
       </div>}
-      {profile.semesters.map((semester) => <div className="term" key={semester.id}>
-        <div className="term-title"><strong>{semester.name}</strong><span>{label(semester.startsOn.slice(0, 10))} – {label(semester.endsOn.slice(0, 10))}</span>
-          <Button size="small" onClick={() => setSubjectTerm(semester.id)}>Thêm môn / mô-đun</Button></div>
-        <div className="subject-grid">{semester.subjects.map((subject) => {
+      {profile.semesters.map((semester) => <div className={styles.term} key={semester.id}>
+        <div className={styles.termHeader}><h3>{semester.name}</h3>
+          <span>{label(semester.startsOn.slice(0, 10))} – {label(semester.endsOn.slice(0, 10))}</span>
+          <Button size="small" type="text" icon={<Plus size={16} aria-hidden="true" />} onClick={() => setSubjectTerm(semester.id)}>Thêm môn / mô-đun</Button></div>
+        <div className={styles.subjectGrid}>{semester.subjects.map((subject) => {
           const work = tasks.filter((item) => item.subjectId === subject.id);
-          return <div key={subject.id} className="subject">
-            <button onClick={() => setSubjectFilter(subject.id)}><strong>{subject.name}</strong>
-              <small>{work.filter((item) => item.done).length}/{work.length} việc{subject.credits !== null && " · " + subject.credits + " tín chỉ"}</small></button>
+          const done = work.filter((item) => item.done).length;
+          return <div key={subject.id} className={styles.subjectCard}>
+            <button type="button" aria-pressed={subjectFilter === subject.id}
+              onClick={() => setSubjectFilter(subjectFilter === subject.id ? undefined : subject.id)}>
+              <strong>{subject.name}</strong>
+              <small>{done}/{work.length} việc{subject.credits !== null && ", " + subject.credits + " tín chỉ"}</small>
+            </button>
+            <span className={styles.subjectBar} aria-hidden="true"><i style={{ width: (work.length ? done * 100 / work.length : 0) + "%" }} /></span>
             {profile.track === "UNIVERSITY" && <Checkbox checked={subject.completed}
               onChange={(event) => void run(() => api("learning/subjects/" + subject.id, "PATCH", { completed: event.target.checked }))}>Đã tích lũy</Checkbox>}
           </div>;
         })}</div>
       </div>)}
-    </Card>}
-    <Card title={child ? "Việc của em" : "Kế hoạch và tiến độ"} extra={!child && <Space wrap>
-      <Select aria-label="Lọc môn" allowClear placeholder="Tất cả môn" value={subjectFilter} onChange={setSubjectFilter}
-        options={subjects.map((subject) => ({ value: subject.id, label: subject.name }))} />
-      <Select aria-label="Lọc loại" allowClear placeholder="Mọi loại" value={kindFilter} onChange={setKindFilter}
-        options={trackKinds[profile.track].map((value) => ({ value, label: kindLabels[value] }))} />
-    </Space>}>
+    </section>}
+    <section className="surface" aria-labelledby="plan-title">
+      <div className="surface-header">
+        <h2 id="plan-title">{child ? "Việc của em" : "Kế hoạch và tiến độ"}</h2>
+        {!child && <Space wrap>
+          <Select aria-label="Lọc môn" allowClear placeholder="Tất cả môn" value={subjectFilter} onChange={setSubjectFilter}
+            options={subjects.map((subject) => ({ value: subject.id, label: subject.name }))} />
+          <Select aria-label="Lọc loại" allowClear placeholder="Mọi loại" value={kindFilter} onChange={setKindFilter}
+            options={trackKinds[profile.track].map((value) => ({ value, label: kindLabels[value] }))} />
+        </Space>}
+      </div>
       {!list.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có mục học tập phù hợp" />}
-      {list.map((item) => <div className="item-row" key={item.id}>
+      {list.length > 0 && <ul className="resource-list">{list.map((item) => <li className={"item-row resource-row " + styles.resourceRow} key={item.id}>
         {ungradedKinds.includes(item.kind) && <Checkbox checked={item.done} aria-label={"Hoàn thành " + item.title}
           onChange={(event) => void run(() => api("learning/items/" + item.id, "PATCH", { done: event.target.checked }))} />}
-        <div className="item-content"><div><strong>{item.title}</strong> <Tag>{kindLabels[item.kind]}</Tag></div>
-          <small>{[item.date && label(item.date), item.start && item.start + "–" + item.end,
-            item.value !== null && (item.kind === "GRADE" ? item.value + "/10" : item.value + " giờ")]
-            .filter(Boolean).join(" · ")}</small>
-          {item.details && (item.kind === "LINK" ? <a href={item.details} target="_blank" rel="noreferrer">Mở tài liệu</a> : <p>{item.details}</p>)}
+        <div className="item-content"><div><strong className={item.done ? styles.completedText : undefined}>{item.title}</strong>
+          <span className={styles.itemTag}>{kindLabels[item.kind]}</span></div>
+          <div className={styles.resourceMeta}>
+            {item.date && <time dateTime={item.date}>{label(item.date)}</time>}
+            {item.start && <span>{item.start + "–" + item.end}</span>}
+            {item.value !== null && <span>{item.kind === "GRADE" ? item.value + "/10" : item.value + " giờ"}</span>}
+          </div>
+          {item.details && (item.kind === "LINK" ? <a href={item.details} target="_blank" rel="noreferrer">Mở tài liệu</a>
+            : <p className={styles.itemDetails}>{item.details}</p>)}
         </div>
-        {!child && <Space><Button size="small" onClick={() => setEdit(item)}>Sửa</Button>
-          <Button size="small" danger onClick={() => setDeleting(item)}>Xóa</Button></Space>}
-      </div>)}
-    </Card>
+        {!child && <div className={styles.rowActions}>
+          <Button type="text" size="small" icon={<Pencil size={16} aria-hidden="true" />} aria-label={"Sửa " + item.title} title="Sửa"
+            onClick={() => setEdit(item)} />
+          <Button type="text" size="small" danger icon={<Trash2 size={16} aria-hidden="true" />} aria-label={"Xóa " + item.title} title="Xóa"
+            onClick={() => setDeleting(item)} />
+        </div>}
+      </li>)}</ul>}
+    </section>
     {!child && <>
       <Button className="archive-trigger" type="text" size="small" onClick={() => setArchiving(true)}>Lưu trữ hồ sơ này</Button>
       <Modal title="Lưu trữ hồ sơ học tập?" open={archiving} onCancel={() => setArchiving(false)} okText="Lưu trữ" cancelText="Hủy"

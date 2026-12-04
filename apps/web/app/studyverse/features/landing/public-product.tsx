@@ -1,302 +1,167 @@
-import { useRef, useState } from "react";
-import Image from "next/image";
-import { ArrowDown, ArrowUp, CalendarDays, Check, GraduationCap, LayoutGrid, Sparkles } from "lucide-react";
+"use client";
+
+import type { CSSProperties } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { BrandGlyph } from "../../components/study-icon";
-import { StudyGlyph } from "../../components/study-glyphs";
-import type { GlyphName } from "../../components/study-glyphs";
-import { allowMotion, gsap, motion, useGSAP } from "../../motion/gsap";
+
+/* Trang giới thiệu StudyVerse — "Sắc môn": nền sáng, mỗi môn học một màu, hành tinh màu là họa tiết riêng.
+   Nhịp: mở đầu sáng (ảnh Tổng quan phóng to theo cuộn) → một tuần học (cuộn ngang qua bốn nền màu)
+   → vũ trụ học tập (khối xanh lục, hành tinh quay quanh ảnh) → chọn cấp học → chân trang.
+   Mọi ảnh dùng chung một khung 16:10 và luôn hiện trọn; chữ nằm ở cột riêng, không đè lên ảnh. */
+
+type MotionControl = { paused: boolean; onToggleMotion: () => void };
+type Tone = "pink" | "blue" | "green" | "orange" | "yellow";
 
 const links = [
-  { href: "#product-preview", label: "Xem giao diện" },
-  { href: "#study-features", label: "Tính năng" },
+  { href: "#mot-tuan-hoc", label: "Một tuần học" },
+  { href: "#vu-tru-hoc-tap", label: "Vũ trụ học tập" },
   { href: "#study-levels", label: "Cấp học" },
 ];
 
-const sampleDays = [
-  { label: "T2", date: 24 },
-  { label: "T3", date: 25 },
-  { label: "T4", date: 26 },
-  { label: "T5", date: 27 },
-  { label: "T6", date: 28 },
-];
+export function PublicNavigation({ footer = false }: { footer?: boolean }) {
+  return <nav className="lp-nav" aria-label={footer ? "Liên kết cuối trang" : "Điều hướng trang chủ"}>
+    {links.map(({ href, label }) => <a key={href} href={href}>{label}</a>)}
+  </nav>;
+}
 
-const sampleSessions = [
-  { title: "Toán", time: "08:00", slot: "math" },
-  { title: "Vật lý", time: "10:00", slot: "physics" },
-  { title: "Tiếng Anh", time: "08:00", slot: "english" },
-  { title: "Thực hành", time: "14:00", slot: "practice" },
-];
+/** Hành tinh trang trí: vỏ ngoài nhận chuyển động theo cuộn, quả cầu bên trong nhận hiệu ứng xuất hiện. */
+function Planet({ tone, className, ring = false, style, angle }: { tone: Tone; className?: string; ring?: boolean; style?: CSSProperties; angle?: number }) {
+  return <span className={"lp-planet-wrap " + (className ?? "")} style={style} data-planet data-angle={angle}>
+    <i className="lp-planet" data-c={tone} data-ring={ring || undefined} />
+  </span>;
+}
 
-/** Decorative stars in the hero stage, in SVG viewBox units (600×480). */
-const stars = [
-  [64, 58, 1.6], [148, 402, 1.2], [212, 92, 1], [288, 36, 1.4], [356, 428, 1.1], [432, 74, 1.7],
-  [508, 150, 1.1], [552, 318, 1.5], [96, 236, 1], [470, 392, 1.2], [34, 352, 1.4], [574, 44, 1],
+export function PublicHero({ paused, onToggleMotion }: MotionControl) {
+  return <section className="lp-hero" aria-labelledby="landing-title" data-hero>
+    <div className="lp-hero-stage">
+      <div className="lp-hero-sky" aria-hidden="true">
+        <svg className="lp-hero-ring" viewBox="0 0 200 100" preserveAspectRatio="none" focusable="false" data-hero-ring>
+          <ellipse cx="100" cy="50" rx="99.5" ry="49.5" />
+        </svg>
+        <Planet tone="pink" className="lp-p1" />
+        <Planet tone="blue" className="lp-p2" ring />
+        <Planet tone="orange" className="lp-p3" />
+        <Planet tone="green" className="lp-p4" />
+      </div>
+      <div className="lp-hero-copy" data-hero-copy>
+        <div>
+          <p className="lp-kicker" data-hero-fade><span className="lp-live" aria-hidden="true" />Từ tiểu học đến đại học</p>
+          <h1 id="landing-title" data-hero-title>Cả tuần học,<br />gọn trong một trang.</h1>
+        </div>
+        <div className="lp-hero-side" data-hero-fade>
+          <p>Lịch học, hạn nộp và tiến độ từng môn ở cùng một chỗ. Mỗi sáng mở ra là biết nên bắt đầu từ đâu.</p>
+          <div className="lp-actions">
+            <a className="lp-cta" href="#study-levels">Bắt đầu miễn phí <ArrowDown size={17} aria-hidden="true" /></a>
+            <button className="lp-motion" type="button" aria-pressed={paused} onClick={onToggleMotion}>{paused ? "Bật chuyển động" : "Tắt chuyển động"}</button>
+          </div>
+        </div>
+      </div>
+      {/* Khung đo phần chiều cao còn lại dưới tiêu đề; ảnh co theo khung này nên luôn hiện trọn. */}
+      <div className="lp-hero-media">
+        <figure className="lp-shot lp-hero-shot" data-hero-shot>
+          <img src="/product/tong-quan.webp" alt="Trang Tổng quan của StudyVerse: quỹ đạo hôm nay, buổi học kế tiếp và việc sắp đến hạn" width={1600} height={1000} fetchPriority="high" />
+        </figure>
+      </div>
+      <figure className="lp-phone lp-hero-phone">
+        <img src="/product/tong-quan-mobile.webp" alt="Trang Tổng quan của StudyVerse trên điện thoại" width={780} height={1688} />
+      </figure>
+    </div>
+  </section>;
+}
+
+const week = [
+  { tone: "sky", label: "Lịch học", title: "Cả tuần trên một lịch.", copy: "Mọi buổi học nằm chung một lịch, màu theo môn. Hai buổi trùng giờ được báo ngay, đổi riêng một buổi không ảnh hưởng cả chuỗi.", image: "/product/lich-tuan.webp", alt: "Lịch học theo tuần của StudyVerse với các buổi học màu theo môn" },
+  { tone: "peach", label: "Nhiệm vụ", title: "Việc gấp lên trước.", copy: "Nhiệm vụ xếp theo hạn nộp và mức ưu tiên P1–P4. Chụp ảnh thông báo bài tập, StudyVerse tạo việc giúp bạn.", image: "/product/nhiem-vu.webp", alt: "Danh sách nhiệm vụ của StudyVerse với nhãn ưu tiên và hạn nộp" },
+  { tone: "pink", label: "Tập trung", title: "Ngồi xuống, tập trung.", copy: "Phiên 25 phút rồi nghỉ 5 phút. Thời gian tập trung được ghi lại để bạn thấy tiến độ cả tuần.", image: "/product/tap-trung.webp", alt: "Màn Tập trung của StudyVerse với đồng hồ 25 phút" },
+  { tone: "mint", label: "Điện thoại", title: "Gọn trong một bàn tay.", copy: "Mở StudyVerse trên điện thoại: lịch tuần và việc hôm nay vẫn rõ ràng như trên máy tính.", phones: [
+    { image: "/product/tong-quan-mobile.webp", alt: "Tổng quan của StudyVerse trên điện thoại" },
+    { image: "/product/lich-tuan-mobile.webp", alt: "Lịch học của StudyVerse trên điện thoại" },
+  ] },
 ] as const;
 
-const subjects = ["Toán", "Ngữ văn", "Tiếng Anh", "Vật lý", "Hóa học", "Sinh học", "Lịch sử",
-  "Địa lý", "Tin học", "Công nghệ", "Học phần", "Đồ án", "Ca thực hành"];
-
-export function PublicNavigation({ footer = false }: { footer?: boolean }) {
-  return (
-    <nav className="public-navigation" aria-label={footer ? "Liên kết cuối trang" : "Điều hướng trang chủ"}>
-      {links.map(({ href, label }) => <a key={href} href={href}>{label}</a>)}
-    </nav>
-  );
-}
-
-function HeroOrbits() {
-  return (
-    <svg className="public-hero-orbits" viewBox="0 0 600 480" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-      <defs>
-        <radialGradient id="sv-planet-glow">
-          <stop offset="0" stopColor="#9ce9ce" stopOpacity=".55" />
-          <stop offset="1" stopColor="#9ce9ce" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      {stars.map(([cx, cy, r]) => <circle data-star key={cx + "-" + cy} cx={cx} cy={cy} r={r} />)}
-      <g transform="rotate(-14 300 240)">
-        <path data-orbit-path d="M20 240a280 110 0 1 0 560 0a280 110 0 1 0-560 0" />
-        <g data-orbit-planet="0">
-          <circle r="22" fill="url(#sv-planet-glow)" />
-          <circle className="public-planet public-planet-mint" r="8" />
-        </g>
-      </g>
-      <g transform="rotate(22 300 240)">
-        <path data-orbit-path d="M70 240a230 168 0 1 0 460 0a230 168 0 1 0-460 0" />
-        <g data-orbit-planet="1"><circle className="public-planet public-planet-peach" r="6" /></g>
-      </g>
-      <g transform="rotate(-36 300 240)">
-        <path data-orbit-path d="M150 240a150 62 0 1 0 300 0a150 62 0 1 0-300 0" />
-        <g data-orbit-planet="2"><circle className="public-planet public-planet-sky" r="4.5" /></g>
-      </g>
-    </svg>
-  );
-}
-
-function PublicHeroPreview() {
-  return (
-    <figure className="public-hero-preview" data-hero-stage>
-      <HeroOrbits />
-      <Sparkles className="public-orbit-spark" size={30} strokeWidth={1.4} aria-hidden="true" data-hero-spark />
-
-      <div className="public-hero-layer public-hero-layer-main" data-depth="0.35" aria-hidden="true">
-        <div className="public-schedule-window" data-hero-card data-float="6">
-          <div className="public-schedule-header">
-            <span className="public-schedule-icon"><CalendarDays size={21} strokeWidth={1.75} /></span>
-            <span><strong>Lịch học</strong><small>24–28 tháng 8</small></span>
-            <span className="public-schedule-live"><i />Tuần này</span>
+function WeekSection() {
+  return <section className="lp-week" id="mot-tuan-hoc" aria-labelledby="week-title" data-week data-step={0} style={{ "--n": week.length } as CSSProperties}>
+    <div className="lp-week-stage">
+      <header className="lp-week-head">
+        <div>
+          <p className="lp-kicker">Một tuần học</p>
+          <h2 id="week-title" data-split>Lịch, việc, giờ học —<br />đâu vào đấy.</h2>
+        </div>
+        <ol className="lp-week-steps" aria-hidden="true">
+          {week.map((item, index) => <li key={item.label}><span className="mono">0{index + 1}</span>{item.label}</li>)}
+        </ol>
+      </header>
+      <div className="lp-week-track" data-week-track>
+        {week.map((item, index) => <article key={item.label} className="lp-panel" data-tone={item.tone} aria-labelledby={"week-" + index}>
+          <div className="lp-panel-copy" data-panel-copy>
+            <p className="lp-panel-no mono">0{index + 1} · {item.label}</p>
+            <h3 id={"week-" + index}>{item.title}</h3>
+            <p>{item.copy}</p>
           </div>
-          <div className="public-schedule-days">
-            {sampleDays.map(({ label, date }) => (
-              <div className={date === 26 ? "public-schedule-current" : undefined} key={date}>
-                <span>{label}</span><strong>{date}</strong>
-              </div>
-            ))}
+          <div className="lp-panel-media" data-panel-media>
+            {"phones" in item
+              ? <div className="lp-phones">{item.phones.map((phone) => <figure key={phone.image} className="lp-phone"><img src={phone.image} alt={phone.alt} width={780} height={1688} decoding="async" /></figure>)}</div>
+              : <figure className="lp-shot"><img src={item.image} alt={item.alt} width={1600} height={1000} decoding="async" /></figure>}
           </div>
-          <div className="public-schedule-grid">
-            {sampleSessions.map(({ title, time, slot }) => (
-              <div className="public-schedule-session" data-slot={slot} data-session key={slot}>
-                <span>{time}</span><strong>{title}</strong>
-              </div>
-            ))}
-          </div>
-        </div>
+        </article>)}
       </div>
-
-      <div className="public-hero-layer public-hero-layer-focus" data-depth="0.8" aria-hidden="true">
-        <div className="public-focus-chip" data-hero-card data-float="9">
-          <svg viewBox="0 0 40 40" width="40" height="40">
-            <circle cx="20" cy="20" r="16" className="public-focus-track" />
-            <circle cx="20" cy="20" r="16" className="public-focus-ring" data-focus-ring transform="rotate(-90 20 20)" />
-          </svg>
-          <div><strong>25:00</strong><small>Phiên tập trung</small></div>
-        </div>
-      </div>
-
-      <div className="public-hero-layer public-hero-layer-reminder" data-depth="1.1" aria-hidden="true">
-        <div className="public-schedule-reminder" data-hero-card data-float="7">
-          <span>
-            <svg viewBox="0 0 24 24" width="17" height="17"><path data-hero-check d="m5.5 12.5 4.2 4.2 8.8-9.2" /></svg>
-          </span>
-          <div><strong>Đã nộp bài Toán</strong><small>Danh sách nhiệm vụ</small></div>
-        </div>
-      </div>
-
-      <figcaption>Lịch học và nhiệm vụ minh họa</figcaption>
-    </figure>
-  );
-}
-
-export function PublicHero() {
-  return (
-    <section className="product-hero" aria-labelledby="landing-title">
-      <div className="landing-copy">
-        <p className="public-eyebrow" data-hero-fade>
-          <StudyGlyph name="spark" size={22} />Không gian học tập cho học sinh, sinh viên
-        </p>
-        <h1 id="landing-title" data-hero-title>
-          Làm chủ <span className="public-highlight">tuần học
-            <svg className="public-underline" viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-              <path data-hero-underline d="M4 16C58 7 118 5 172 9c42 3 82 7 124 2" />
-            </svg>
-          </span><br />của bạn.
-        </h1>
-        <p data-hero-fade>Gom lịch học, hạn nộp và tiến độ từng môn vào một nơi để biết hôm nay nên bắt đầu từ đâu.</p>
-        <div className="landing-actions" data-hero-fade>
-          <a className="landing-cta" href="#study-levels" data-magnetic>Chọn cấp học <ArrowDown size={18} aria-hidden="true" /></a>
-          <a className="landing-cta landing-cta-secondary" href="#product-preview" data-magnetic>Xem giao diện</a>
-        </div>
-        <ul className="public-hero-facts" data-hero-fade>
-          <li><GraduationCap size={17} aria-hidden="true" />Tiểu học đến đại học</li>
-          <li><Check size={17} aria-hidden="true" />Lịch, nhiệm vụ và tập trung</li>
-        </ul>
-      </div>
-      <PublicHeroPreview />
-    </section>
-  );
-}
-
-function SubjectMarquee() {
-  // The row is rendered twice so the track can loop seamlessly at -50%.
-  const row = (copy: string) => subjects.map((subject) => <li key={copy + subject}><span>{subject}</span>
-    <svg viewBox="0 0 16 16" width="14" height="14" focusable="false"><path d="M8 0 9.8 6.2 16 8l-6.2 1.8L8 16l-1.8-6.2L0 8l6.2-1.8L8 0Z" /></svg></li>);
-  return (
-    <div className="public-marquee" data-marquee aria-hidden="true">
-      <ul data-marquee-track>{row("a-")}{row("b-")}</ul>
     </div>
-  );
+  </section>;
 }
 
-const previews = [
-  {
-    title: "Tổng quan",
-    icon: LayoutGrid,
-    image: "/product/tong-quan.webp",
-    mobile: "/product/tong-quan-mobile.webp",
-    description: "Nắm việc cần làm, buổi học kế tiếp và tiến độ từng môn ngay khi mở StudyVerse.",
-    alt: "Tổng quan StudyVerse với danh sách nhiệm vụ, lịch sắp tới và tiến độ môn học.",
-  },
-  {
-    title: "Lịch học",
-    icon: CalendarDays,
-    image: "/product/lich-tuan.webp",
-    mobile: "/product/lich-tuan-mobile.webp",
-    description: "Xem lịch từ nhiều hồ sơ cùng lúc và nhận ra ngay các buổi học trùng giờ.",
-    alt: "Lịch học của StudyVerse với các buổi từ nhiều hồ sơ và nhãn cảnh báo trùng giờ.",
-  },
+/* Góc xuất phát (độ) của từng hành tinh trên quỹ đạo quanh ảnh Vũ trụ học tập. */
+const orbit: { tone: Tone; angle: number; size: number; ring?: boolean }[] = [
+  { tone: "pink", angle: 200, size: 96 },
+  { tone: "yellow", angle: 252, size: 44 },
+  { tone: "blue", angle: 318, size: 74, ring: true },
+  { tone: "orange", angle: 20, size: 58 },
+  { tone: "green", angle: 128, size: 66 },
+  { tone: "yellow", angle: 92, size: 30 },
 ];
 
-const features: { title: string; description: string; glyph: GlyphName; tone: string }[] = [
-  { title: "Việc cần làm", description: "Sắp xếp theo hạn nộp và bốn mức ưu tiên.", glyph: "tasks", tone: "violet" },
-  { title: "Lịch học", description: "Gộp lịch nhiều hồ sơ và phát hiện trùng giờ.", glyph: "calendar", tone: "mint" },
-  { title: "Tiến độ từng môn", description: "Xem tiến độ và hạn nộp trong Study Galaxy.", glyph: "orbit", tone: "blue" },
-  { title: "Phiên tập trung", description: "Đặt Pomodoro và xem lại thời gian đã học.", glyph: "timer", tone: "peach" },
-];
-
-const steps: { title: string; description: string; glyph: GlyphName }[] = [
-  { title: "Gom lịch học", description: "Nhập lịch của từng hồ sơ. StudyVerse gộp lại và báo khi hai buổi trùng giờ.", glyph: "calendar" },
-  { title: "Chọn việc quan trọng", description: "Nhiệm vụ xếp theo hạn nộp và mức ưu tiên P1–P4, việc gấp luôn nằm trên cùng.", glyph: "target" },
-  { title: "Học và nhìn tiến độ", description: "Bật phiên tập trung, ôn bằng flashcards rồi xem từng môn tiến lên trong Study Galaxy.", glyph: "orbit" },
-];
-
-export function PublicProduct() {
-  const frameRef = useRef<HTMLElement>(null);
-  const [selected, setSelected] = useState(0);
-  const preview = previews[selected];
-  const firstRender = useRef(true);
-
-  useGSAP(() => {
-    if (firstRender.current) { firstRender.current = false; return; }
-    gsap.matchMedia().add(allowMotion, () => {
-      gsap.fromTo("picture", { autoAlpha: 0, y: 18, scale: 0.985 },
-        { autoAlpha: 1, y: 0, scale: 1, duration: motion.base, ease: motion.ease, clearProps: "all" });
-      gsap.fromTo(".public-preview-note", { autoAlpha: 0, y: 8 }, { autoAlpha: 1, y: 0, duration: motion.quick * 2, ease: motion.ease });
-    });
-  }, { scope: frameRef, dependencies: [selected], revertOnUpdate: true });
-
-  return (
-    <div className="public-product">
-      <SubjectMarquee />
-      <section className="public-preview" id="product-preview" aria-labelledby="product-preview-title" tabIndex={-1} ref={frameRef}>
-        <div className="public-preview-description" data-reveal>
-          <header className="public-section-heading">
-            <p className="public-kicker">Giao diện</p>
-            <h2 id="product-preview-title" data-split>Cả tuần học, trong tầm mắt.</h2>
-          </header>
-          <div className="public-preview-switch" role="group" aria-label="Chọn giao diện xem trước">
-            {previews.map(({ title, icon: Glyph }, index) => (
-              <button key={title} type="button" aria-pressed={selected === index} onClick={() => setSelected(index)}>
-                <Glyph size={17} aria-hidden="true" />{title}
-              </button>
-            ))}
-          </div>
-          <p className="public-preview-note" aria-live="polite">{preview.description}</p>
+function GalaxySection() {
+  return <section className="lp-galaxy" id="vu-tru-hoc-tap" aria-labelledby="galaxy-title">
+    <header className="lp-galaxy-head">
+      <div>
+        <p className="lp-kicker">Vũ trụ học tập</p>
+        <h2 id="galaxy-title" data-split>Mỗi môn học là<br />một hành tinh.</h2>
+      </div>
+      <p data-reveal>Tiến độ từng môn hiện thành vòng sáng quanh hành tinh của nó. Xoay, phóng to, chạm vào một hành tinh để xem việc còn lại của môn ấy.</p>
+    </header>
+    <div className="lp-galaxy-scene" data-galaxy>
+      <div className="lp-galaxy-stage">
+        <div className="lp-orbit" aria-hidden="true">
+          <svg viewBox="0 0 200 100" preserveAspectRatio="none" focusable="false"><ellipse cx="100" cy="50" rx="99.5" ry="49.5" /></svg>
+          {orbit.map((planet, index) => <Planet key={index} tone={planet.tone} ring={planet.ring} angle={planet.angle}
+            style={{ "--a": planet.angle + "deg", "--d": planet.size + "px" } as CSSProperties} />)}
         </div>
-        <figure className="public-preview-frame" data-reveal-clip>
-          <picture key={preview.image}>
-            <source media="(max-width: 650px)" srcSet={preview.mobile} width={390} height={700} />
-            <Image src={preview.image} alt={preview.alt} width={1320} height={780} unoptimized />
-          </picture>
-          <figcaption>Ảnh giao diện với dữ liệu mẫu</figcaption>
+        <figure className="lp-shot lp-galaxy-shot" data-galaxy-shot>
+          <img src="/product/vu-tru.webp" alt="Vũ trụ học tập trong StudyVerse: các hành tinh môn học với vòng tiến độ" width={1600} height={1000} decoding="async" />
         </figure>
-      </section>
-
-      <section className="public-features" id="study-features" aria-labelledby="study-features-title" tabIndex={-1}>
-        <header className="public-section-heading">
-          <p className="public-kicker">Tính năng</p>
-          <h2 id="study-features-title" data-split>Học theo nhịp của bạn.</h2>
-        </header>
-        <ul>
-          {features.map(({ title, description, glyph, tone }) => (
-            <li key={title} data-glyph-card data-tone={tone}>
-              <span className="public-feature-icon"><StudyGlyph name={glyph} size={44} /></span>
-              <div><h3>{title}</h3><p>{description}</p></div>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="public-flow" aria-labelledby="study-flow-title" data-flow>
-        <div className="public-flow-inner">
-          <header className="public-section-heading">
-            <p className="public-kicker">Cách dùng</p>
-            <h2 id="study-flow-title" data-split>Ba bước cho một tuần nhẹ nhàng.</h2>
-          </header>
-          <div className="public-flow-track">
-            <svg className="public-flow-line" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-              <path className="public-flow-line-base" d="M20 20C180 2 320 38 500 20s320-18 480 0" />
-              <path data-flow-line d="M20 20C180 2 320 38 500 20s320-18 480 0" />
-            </svg>
-            <ol>
-              {steps.map(({ title, description, glyph }, index) => (
-                <li key={title} data-flow-step>
-                  <span className="public-flow-badge"><StudyGlyph name={glyph} size={40} /></span>
-                  <span className="public-flow-number">0{index + 1}</span>
-                  <h3>{title}</h3>
-                  <p>{description}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </div>
-      </section>
+      </div>
     </div>
-  );
+    <ul className="lp-facts">
+      <li data-reveal><strong className="mono">4</strong><span>cấp học, từ tiểu học đến đại học và học nghề</span></li>
+      <li data-reveal><strong className="mono">P1–P4</strong><span>mức ưu tiên cho mọi nhiệm vụ</span></li>
+      <li data-reveal><strong className="mono">25:00</strong><span>một phiên tập trung, rồi nghỉ 5 phút</span></li>
+    </ul>
+  </section>;
+}
+
+export function PublicProduct({ motionPaused }: { motionPaused: boolean }) {
+  return <div className="lp-product" data-motion-paused={motionPaused || undefined}>
+    <WeekSection />
+    <GalaxySection />
+  </div>;
 }
 
 export function PublicFooter() {
-  return (
-    <footer className="public-footer">
-      <p className="public-footer-word" data-footer-word aria-hidden="true">StudyVerse</p>
-      <div className="public-footer-bar">
-        <a href="#study-home" className="public-footer-brand">
-          <span className="brand-mark"><BrandGlyph /></span><strong translate="no">StudyVerse</strong>
-        </a>
-        <PublicNavigation footer />
-        <a href="#study-home" className="public-back-top">
-          Về đầu trang <ArrowUp size={16} aria-hidden="true" />
-        </a>
-      </div>
-    </footer>
-  );
+  return <footer className="lp-footer">
+    <div className="lp-footer-bar">
+      <a href="#study-home" className="lp-footer-brand"><span className="brand-mark"><BrandGlyph /></span><strong translate="no">StudyVerse</strong></a>
+      <PublicNavigation footer />
+      <a href="#study-home" className="lp-top">Về đầu trang <ArrowUp size={15} aria-hidden="true" /></a>
+    </div>
+    <p className="lp-footer-word" aria-hidden="true">StudyVerse</p>
+  </footer>;
 }

@@ -3,13 +3,14 @@
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import { App, Button, Spin } from "antd";
+import type { GetRef, Input } from "antd";
 import { api, messageOf } from "../../lib/api";
 import { Icon } from "../../components/study-icon";
 import type { DocumentSummary, Group, GroupSummary, Message, MessagePage, Quiz } from "../../lib/model";
 import { ChatIcon } from "./chat-icons";
 import { Composer } from "./chat-composer";
 import type { EntryInput, ReplyDraft } from "./chat-composer";
-import { Avatar } from "./chat-list";
+import { Avatar, OrbitArt } from "./chat-list";
 import { clock, dayLabel, fileProblem, fileSize, merge, plainDate, sameDay } from "./chat-utils";
 import type { ChatMessage } from "./chat-utils";
 
@@ -37,7 +38,9 @@ export function ChatThread({ group, detail, userId, profileId, quizzes, document
   const [dragging, setDragging] = useState(false);
   const [reply, setReply] = useState<ReplyDraft | null>(null);
   const [making, setMaking] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const composerInput = useRef<GetRef<typeof Input.TextArea>>(null);
   const stick = useRef(true);
   const anchor = useRef<{ height: number; top: number } | null>(null);
   const lastAt = useRef<string | undefined>(undefined);
@@ -48,6 +51,10 @@ export function ChatThread({ group, detail, userId, profileId, quizzes, document
   const nameOf = (id: string) => id === userId ? "Bạn" : names.get(id) ?? "Thành viên";
   const people = detail ? detail.people.filter((person) => person.id === detail.ownerId
     || detail.members.some((member) => member.userId === person.id && member.accepted)) : [];
+
+  useEffect(() => {
+    if (mobile) heading.current?.focus();
+  }, [mobile]);
 
   useEffect(() => {
     lastAt.current = messages.findLast((item) => !item.status)?.createdAt;
@@ -272,11 +279,11 @@ export function ChatThread({ group, detail, userId, profileId, quizzes, document
         <ChatIcon name="back" /></button>}
       <Avatar name={group.name} seed={group.id} />
       <div className="chat-thread-title">
-        <h2>{group.name}</h2>
+        <h2 ref={heading} tabIndex={mobile ? -1 : undefined}>{group.name}</h2>
         <p>{(detail ? people.length : group.memberCount || 1) + " thành viên"}{owner ? ", bạn là chủ nhóm" : ""}</p>
       </div>
       <button type="button" className="chat-icon-button" aria-label={infoOpen ? "Ẩn thông tin nhóm" : "Xem thông tin nhóm"}
-        aria-expanded={infoOpen} aria-pressed={mobile ? undefined : infoOpen} onClick={toggleInfo}><ChatIcon name="info" /></button>
+        aria-expanded={infoOpen} onClick={toggleInfo}><ChatIcon name="info" /></button>
     </header>
 
     <div className="chat-scroll" ref={scroller} onScroll={(event) => {
@@ -293,7 +300,8 @@ export function ChatThread({ group, detail, userId, profileId, quizzes, document
             : <Button size="small" type="text" onClick={() => void loadOlder()}>Xem tin cũ hơn</Button>}</div>
             : <p className="chat-start">Đây là đầu cuộc trò chuyện của {group.name}.</p>}
           {!messages.length && <div className="chat-thread-state">
-            <p><strong>Nhóm còn trống.</strong> Gửi lời chào, thả một tệp bài giảng vào đây, hoặc mở “Thông tin” để lấy link mời.</p>
+            <OrbitArt small />
+            <p><strong>Nhóm còn trống</strong>Gửi lời chào, thả một tệp bài giảng vào đây, hoặc mở “Thông tin” để lấy link mời.</p>
           </div>}
           {messages.map((item, index) => {
             const prev = messages[index - 1];
@@ -310,18 +318,21 @@ export function ChatThread({ group, detail, userId, profileId, quizzes, document
                 : <Bubble item={item} mine={item.authorId === userId} first={first} last={last} author={nameOf(item.authorId)}
                   replyAuthor={item.replyTo ? nameOf(item.replyTo.authorId) : ""} owner={owner} userId={userId}
                   assignee={item.entry?.assigneeId ? nameOf(item.entry.assigneeId) : "Cả nhóm"} making={making === item.document?.id}
-                  onReply={() => setReply({ id: item.id, body: item.body || (item.document?.name ?? item.quiz?.title ?? item.entry?.title ?? ""),
-                    authorName: nameOf(item.authorId) })}
+                  onReply={() => {
+                    setReply({ id: item.id, body: item.body || (item.document?.name ?? item.quiz?.title ?? item.entry?.title ?? ""),
+                      authorName: nameOf(item.authorId) });
+                    composerInput.current?.focus();
+                  }}
                   onDelete={() => remove(item)} onDiscard={() => discard(item.id)} onMakeQuiz={makeQuiz}
                   onPlay={(id) => void openQuiz(id)} onToggle={() => void toggleTask(item)} />}
             </Fragment>;
           })}
         </div>}
     </div>
-    {fresh && <button type="button" className="chat-fresh" onClick={toBottom}>Có tin nhắn mới</button>}
+    {fresh && <button type="button" className="chat-fresh" onClick={toBottom}><ChatIcon name="down" size={16} />Có tin nhắn mới</button>}
     {dragging && <div className="chat-drop" aria-hidden="true"><ChatIcon name="attach" size={28} /><p>Thả tệp để gửi vào {group.name}</p><small>PDF, DOCX hoặc TXT, tối đa 10 MB</small></div>}
-    <Composer groupName={group.name} owner={owner} people={people} quizzes={quizzes} documents={documents}
-      reply={reply} clearReply={() => setReply(null)} sendText={sendText} sendFiles={sendFiles}
+    <Composer groupName={group.name} owner={owner} people={people} quizzes={quizzes} documents={documents} inputRef={composerInput}
+      reply={reply} clearReply={() => { setReply(null); composerInput.current?.focus(); }} sendText={sendText} sendFiles={sendFiles}
       shareDocument={shareDocument} shareQuiz={shareQuiz} createEntry={createEntry} />
   </section>;
 }

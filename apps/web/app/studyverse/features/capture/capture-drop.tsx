@@ -79,13 +79,13 @@ export function useWindowFiles({ enabled, onFile, onDragging, pasteInFields = fa
   }, [enabled, pasteInFields]);
 }
 
-/** Full-window hint shown while a file is dragged over the workspace. */
+/** Full-window hint shown while a file is dragged over the workspace. Always drawn on the night sky (`theme-night`). */
 export function DropOverlay({ profileName }: { profileName?: string }) {
-  return <div className="capture-overlay" aria-hidden="true">
+  return <div className="capture-overlay theme-night" aria-hidden="true">
     <div className="capture-overlay__frame">
       <span className="capture-overlay__lens"><Icon name="camera" /></span>
       <strong>Thả để AI xử lý</strong>
-      <span>AI soạn bản nháp{profileName ? " cho " + profileName : ""}, bạn xem lại rồi mới lưu.</span>
+      <span className="capture-overlay__hint">AI soạn bản nháp{profileName ? " cho " + profileName : ""}, bạn xem lại rồi mới lưu.</span>
     </div>
   </div>;
 }

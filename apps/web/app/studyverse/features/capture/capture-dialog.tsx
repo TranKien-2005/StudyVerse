@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { ChangeEvent, DragEvent as ReactDragEvent, ReactNode } from "react";
-import { Alert, Button, Modal, Radio } from "antd";
+import { useEffect, useId, useRef, useState } from "react";
+import type { ChangeEvent, DragEvent as ReactDragEvent, ReactNode, Ref } from "react";
+import { Alert, Button, Modal } from "antd";
+import type { ModalProps } from "antd";
 import { ApiError, api, messageOf } from "../../lib/api";
 import type { Run } from "../../lib/api";
 import type { Profile } from "../../lib/model";
@@ -21,9 +22,60 @@ type Failure = { message: string; status: number };
 type Saved = { title: string; lines: string[]; destination: CaptureDestination; quizId?: string };
 
 const waitSteps = ["Đang tải lên", "Đang đọc nội dung", "Đang soạn bản nháp"];
+const flowSteps = ["Chọn tệp", "AI đọc", "Xem lại", "Lưu"];
+const flowIndex: Record<Stage, number> = { pick: 0, wait: 1, error: 1, review: 2, done: flowSteps.length };
 
-function WaitPanel({ file, cancel }: { file: File; cancel: () => void }) {
+/** Glass dialog: padding lives on header/body/footer so the body can scroll under a fixed footer. */
+const modalStyles: ModalProps["styles"] = {
+  container: {
+    padding: 0, display: "flex", flexDirection: "column", maxHeight: "calc(100dvh - 2rem)", overflow: "hidden",
+    background: "var(--aurora), color-mix(in srgb, var(--surface-solid) 90%, transparent)",
+    border: "1px solid var(--border-strong)", borderRadius: "var(--radius-xl)", boxShadow: "var(--glass-edge), var(--shadow-lg)",
+    backdropFilter: "var(--glass-blur)", WebkitBackdropFilter: "var(--glass-blur)",
+  },
+  header: { margin: 0, padding: "1.25rem var(--capture-pad, 1.5rem) .35rem", background: "transparent" },
+  title: { fontFamily: "var(--study-display-font)", fontSize: "1.4rem", fontWeight: 700, letterSpacing: "var(--tracking-title)", lineHeight: 1.2 },
+  body: {
+    padding: ".85rem var(--capture-pad, 1.5rem) 1.4rem", overflowY: "auto", overscrollBehavior: "contain",
+    scrollPaddingBlock: ".85rem", flex: "1 1 auto", minHeight: 0,
+  },
+  footer: { margin: 0, padding: ".85rem var(--capture-pad, 1.5rem)", borderTop: "1px solid var(--hairline)", background: "var(--surface-soft)" },
+};
+
+/** Progress through the four steps of the flow; the current one is announced with aria-current. */
+function FlowSteps({ stage }: { stage: Stage }) {
+  const current = flowIndex[stage];
+  return <ol className="capture-track" aria-label="Các bước Chụp & tạo">
+    {flowSteps.map((title, index) => {
+      const state = index < current ? "done" : index > current ? "next" : stage === "error" ? "error" : "active";
+      return <li key={title} data-state={state} aria-current={index === current ? "step" : undefined}>
+        <span className="capture-track__mark" aria-hidden="true">
+          {state === "done" ? <Icon name="check" /> : state === "error" ? <Icon name="alert" /> : index + 1}</span>
+        <span className="capture-track__label">{title}{state === "done" && <span className="capture-sr"> (xong)</span>}
+          {state === "error" && <span className="capture-sr"> (chưa xong)</span>}</span>
+      </li>;
+    })}
+  </ol>;
+}
+
+/** Object URL for an image file, created and revoked inside the effect so Strict Mode remounts stay valid. */
+function useImagePreview(file: File) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file.type.startsWith("image/")) return;
+    const next = URL.createObjectURL(file);
+    setUrl(next);
+    return () => {
+      URL.revokeObjectURL(next);
+      setUrl(null);
+    };
+  }, [file]);
+  return url;
+}
+
+function WaitPanel({ file, cancel, headingRef }: { file: File; cancel: () => void; headingRef: Ref<HTMLHeadingElement> }) {
   const [elapsed, setElapsed] = useState(0);
+  const preview = useImagePreview(file);
   useEffect(() => {
     const started = Date.now();
     const id = window.setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
@@ -31,8 +83,16 @@ function WaitPanel({ file, cancel }: { file: File; cancel: () => void }) {
   }, []);
   const step = elapsed < 3 ? 0 : elapsed < 10 ? 1 : 2;
   return <div className="capture-wait">
-    <div className="capture-wait__orbit" aria-hidden="true"><span /><Icon name="spark" /></div>
-    <p className="capture-wait__file"><Icon name="upload" /><span>{file.name}</span><small>{formatSize(file.size)}</small></p>
+    <div className="capture-scan" data-image={preview ? true : undefined}>
+      {/* A local blob preview, so a plain <img> rather than next/image. */}
+      {preview && <img className="capture-scan__image" src={preview} alt="" />}
+      <span className="capture-scan__beam" aria-hidden="true" />
+      <div className="capture-scan__file">
+        <span className="capture-scan__icon" aria-hidden="true"><Icon name={preview ? "camera" : "upload"} /></span>
+        <span className="capture-scan__name"><strong>{file.name}</strong><small>{formatSize(file.size)}</small></span>
+      </div>
+    </div>
+    <h2 className="capture-wait__title" ref={headingRef} tabIndex={-1}>AI đang đọc tệp của bạn</h2>
     <ol className="capture-steps" role="status" aria-live="polite">
       {waitSteps.map((title, index) => <li key={title} data-state={index < step ? "done" : index === step ? "active" : "next"}>
         <span className="capture-steps__mark" aria-hidden="true">{index < step ? <Icon name="check" /> : index + 1}</span>
@@ -64,6 +124,9 @@ export function CaptureDialog({ request, profile, userId, run, close, manual, go
   const controller = useRef<AbortController | null>(null);
   const partial = useRef<{ quizId?: string; quizDraftId?: string; cards?: boolean; note?: boolean }>({});
   const heading = useRef<HTMLHeadingElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const previousStage = useRef<Stage>("pick");
+  const intentName = "capture-intent-" + useId();
   const [, saveCards] = useFlashcards(userId, profile.id);
   const pickable = stage === "pick" || stage === "error";
 
@@ -124,7 +187,12 @@ export function CaptureDialog({ request, profile, userId, run, close, manual, go
   }, []);
 
   useEffect(() => {
-    if (stage !== "pick" && stage !== "wait") heading.current?.focus();
+    if (stage === "pick") {
+      if (previousStage.current !== "pick") fileInput.current?.focus();
+    } else {
+      heading.current?.focus();
+    }
+    previousStage.current = stage;
   }, [stage]);
 
   // Always swallow drops while open so a stray drop never navigates away from a draft; only pick/error stages accept files.
@@ -206,6 +274,8 @@ export function CaptureDialog({ request, profile, userId, run, close, manual, go
   let footer: ReactNode = null;
   if (stage === "review" && draft) {
     footer = <div className="capture-footer">
+      {draft.intent !== "material" && invalid > 0 && <p className="capture-row__problem capture-footer__notice" role="status">
+        <Icon name="alert" />Sửa hoặc bỏ chọn {invalid} mục chưa hợp lệ để lưu.</p>}
       <Button onClick={restart} disabled={saving}>Chọn tệp khác</Button>
       {empty ? manualButton : draft.intent === "material"
         ? <Button type="primary" loading={saving} disabled={!materialChosen.length} onClick={() => void saveMaterial()}>{materialLabel}</Button>
@@ -226,10 +296,11 @@ export function CaptureDialog({ request, profile, userId, run, close, manual, go
     </div>;
   }
 
-  return <Modal title="Chụp & tạo" open width={760} footer={footer} onCancel={close} mask={{ closable: false }}
-    className="capture-modal" destroyOnHidden>
+  return <Modal title="Chụp & tạo" open width={760} footer={footer} onCancel={close} mask={{ closable: false, blur: true }}
+    className="capture-modal" styles={modalStyles} centered destroyOnHidden>
     <div className="capture-body" data-dragging={dragging || undefined}
       onDragOver={(event: ReactDragEvent) => { if (pickable) event.preventDefault(); }}>
+      <FlowSteps stage={stage} />
       {stage === "pick" && <>
         <p className="capture-lead">Chụp hoặc chọn một tệp. AI soạn bản nháp cho hồ sơ <strong>{profile.name}</strong>, bạn xem lại rồi mới lưu.</p>
         <div className="capture-zone">
@@ -242,7 +313,7 @@ export function CaptureDialog({ request, profile, userId, run, close, manual, go
               <Icon name="camera" /><span>Chụp ảnh</span>
             </label>
             <label className="capture-pick">
-              <input type="file" accept={captureAccept} onChange={choose} />
+              <input ref={fileInput} type="file" accept={captureAccept} onChange={choose} />
               <Icon name="upload" /><span>Chọn tệp</span>
             </label>
           </div>
@@ -250,11 +321,17 @@ export function CaptureDialog({ request, profile, userId, run, close, manual, go
         {notice && <Alert type={notice.startsWith("Đã hủy") ? "info" : "warning"} title={notice} showIcon />}
         <fieldset className="capture-intent">
           <legend>Đây là gì?</legend>
-          <Radio.Group optionType="button" value={intent} options={intentOptions} onChange={(event) => setIntent(event.target.value)} />
+          <div className="capture-chips">
+            {intentOptions.map((option) => <label key={option.value} className="capture-chip">
+              <input type="radio" name={intentName} value={option.value} checked={intent === option.value}
+                onChange={() => setIntent(option.value)} />
+              <span>{option.label}</span>
+            </label>)}
+          </div>
         </fieldset>
         <button type="button" className="capture-manual" onClick={() => { manual(intent); close(); }}>Không có tệp? Nhập tay</button>
       </>}
-      {stage === "wait" && file && <WaitPanel file={file} cancel={cancel} />}
+      {stage === "wait" && file && <WaitPanel file={file} cancel={cancel} headingRef={heading} />}
       {stage === "error" && failure && <div className="capture-state">
         <span className="capture-state__icon" data-tone="danger" aria-hidden="true"><Icon name="alert" /></span>
         <h2 ref={heading} tabIndex={-1}>{failure.status === 503 ? "AI chưa xử lý được tệp này" : "Chưa đọc được tệp"}</h2>
@@ -275,8 +352,6 @@ export function CaptureDialog({ request, profile, userId, run, close, manual, go
         {draft.intent === "material"
           ? <MaterialReview draft={draft} choice={choice} setChoice={setChoice} />
           : rows.length > 0 && <ItemsReview intent={draft.intent} rows={rows} setRows={setRows} range={range} setRange={setRange} />}
-        {invalid > 0 && <p className="capture-row__problem" role="status"><Icon name="alert" />
-          Sửa hoặc bỏ chọn {invalid} mục chưa hợp lệ trước khi lưu.</p>}
       </div>}
       {stage === "done" && saved && <div className="capture-state">
         <span className="capture-state__icon" data-tone="mint" aria-hidden="true"><Icon name="check" /></span>
